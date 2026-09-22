@@ -4,6 +4,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -15,6 +18,7 @@ import net.mistersecret312.aperture_innovations.block_entities.AntlineBlockEntit
 import net.mistersecret312.aperture_innovations.blocks.AntlineBlock;
 import net.mistersecret312.aperture_innovations.blocks.enums.ConnectionState;
 import net.mistersecret312.aperture_innovations.data.antline.Antline;
+import net.mistersecret312.aperture_innovations.data.antline.graph.AntlineGraph;
 
 import javax.annotation.Nonnull;
 import java.util.*;
@@ -26,6 +30,15 @@ public class AntlineData extends SavedData
 	private static final String ANTLINES = "antlines";
 
 	public HashMap<Integer, Antline> antlines = new HashMap<>();
+	private final Map<ResourceLocation, AntlineGraph> graphs = new HashMap<>();
+
+	public AntlineGraph graph(Level level)
+	{
+		return graphs.computeIfAbsent(level.dimension().location(), dimension -> {
+			setDirty();
+			return new AntlineGraph(UUID.randomUUID(), dimension);
+		});
+	}
 
 	private MinecraftServer server;
 
@@ -34,6 +47,11 @@ public class AntlineData extends SavedData
 		CompoundTag tag = new CompoundTag();
 
 		tag.put(ANTLINES, serializeAntlineData());
+		tag.putInt("graph_schema", 1);
+		tag.putString("legacy_migration", "preserved");
+		ListTag graphTags = new ListTag();
+		graphs.values().forEach(graph -> graphTags.add(graph.save()));
+		tag.put("graphs", graphTags);
 
 		return tag;
 	}
@@ -53,6 +71,10 @@ public class AntlineData extends SavedData
 	private void deserialize(CompoundTag tag)
 	{
 		deserializeAntlineData(tag.getCompound(ANTLINES));
+		for (Tag graphTag : tag.getList("graphs", Tag.TAG_COMPOUND)) {
+			var graph = AntlineGraph.load((CompoundTag) graphTag);
+			graphs.put(graph.dimension(), graph);
+		}
 	}
 
 	private void deserializeAntlineData(CompoundTag tag)

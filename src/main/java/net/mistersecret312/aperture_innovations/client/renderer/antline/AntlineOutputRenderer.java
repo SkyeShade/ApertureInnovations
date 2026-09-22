@@ -27,11 +27,12 @@ public class AntlineOutputRenderer implements BlockEntityRenderer<AntlineOutputB
 	{
 		String activity = blockEntity.getBlockState().getValue(AntlineOutputBlock.ACTIVE) ? "on" : "off";
 		int color = blockEntity.getBlockState().getValue(AntlineOutputBlock.ACTIVE) ? blockEntity.activeColor : blockEntity.color;
+		if (blockEntity.defaultColors) color = -1;
 
 		ResourceLocation backTexture;
 		ResourceLocation activityTexture = ResourceLocation.fromNamespaceAndPath(ApertureInnovations.MODID,
 				"textures/antline/checkmark/tick_" + activity + ".png");
-		if(color == -1)
+		if(blockEntity.defaultColors)
 		{
 			backTexture = ResourceLocation.fromNamespaceAndPath(ApertureInnovations.MODID,
 					"textures/antline/checkmark/tick_" + activity + "_background.png");

@@ -3,20 +3,52 @@ package net.mistersecret312.aperture_innovations.block_entities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.mistersecret312.aperture_innovations.antline.AntlineEndpointState;
+import net.mistersecret312.aperture_innovations.antline.AntlineGraphConfiguration;
+import net.mistersecret312.aperture_innovations.antline.IAntlineConnectable;
 import net.mistersecret312.aperture_innovations.blocks.AntlineOutputBlock;
 import net.mistersecret312.aperture_innovations.init.BlockEntityInit;
 import net.mistersecret312.aperture_innovations.network.ClientboundAntlineOutputUpdatePacket;
 import net.mistersecret312.aperture_innovations.network.ClientboundAntlineUpdatePacket;
+import net.mistersecret312.aperture_innovations.multitool.ConfigurationProperty;
+import net.mistersecret312.aperture_innovations.multitool.IHaveConfiguration;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-public class AntlineOutputBlockEntity extends BlockEntity
+import java.util.List;
+
+public class AntlineOutputBlockEntity extends BlockEntity implements IAntlineConnectable, IHaveConfiguration
 {
+	public boolean toggleMode, latched, previousInput;
+	public boolean defaultColors = true;
+
+	@Override public void acceptAntline(String port, int strength) {
+		if (level == null || level.isClientSide()) return;
+		var state = new AntlineEndpointState.Checkmark(latched,previousInput,signal);
+		var updated = state.accept(strength,toggleMode);
+		boolean changed = !state.equals(updated);
+		previousInput = updated.previousInput(); latched = updated.latched(); signal = updated.output();
+		if (changed) {
+			level.setBlock(worldPosition,getBlockState().setValue(AntlineOutputBlock.ACTIVE,signal > 0),3);
+			level.updateNeighborsAt(worldPosition,getBlockState().getBlock());
+			level.updateNeighborsAt(worldPosition.relative(getNormal().getOpposite()),getBlockState().getBlock());
+			setChanged();
+		}
+	}
+	@Override public int sampleAntline(String port) { return signal; }
+	@Override public List<ConfigurationProperty<?>> getConfigurationProperties(RegistryAccess access) {
+		return List.of(
+			AntlineGraphConfiguration.toggle("default_colors",v -> defaultColors=v,() -> defaultColors),
+			AntlineGraphConfiguration.toggle("toggle_mode",v -> toggleMode=v,() -> toggleMode),
+			AntlineGraphConfiguration.color("idle_color",v -> color=v,() -> color),
+			AntlineGraphConfiguration.color("active_color",v -> activeColor=v,() -> activeColor));
+	}
 	public int color = -1;
 	public int activeColor = -1;
 
@@ -58,6 +90,8 @@ public class AntlineOutputBlockEntity extends BlockEntity
 		tag.putInt("active_color", this.activeColor);
 
 		tag.putInt("signal", this.signal);
+		tag.putBoolean("toggle_mode",toggleMode); tag.putBoolean("latched",latched); tag.putBoolean("previous_input",previousInput);
+		tag.putBoolean("default_colors",defaultColors);
 
 		super.saveAdditional(tag, registries);
 	}
@@ -71,6 +105,8 @@ public class AntlineOutputBlockEntity extends BlockEntity
 		this.activeColor = tag.getInt("active_color");
 
 		this.signal = tag.getInt("signal");
+		toggleMode = tag.getBoolean("toggle_mode"); latched = tag.getBoolean("latched"); previousInput = tag.getBoolean("previous_input");
+		defaultColors = tag.contains("default_colors") ? tag.getBoolean("default_colors") : color == -1 && activeColor == -1;
 	}
 
 	public Direction getNormal()

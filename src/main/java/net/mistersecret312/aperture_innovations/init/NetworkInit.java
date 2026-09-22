@@ -11,6 +11,8 @@ public class NetworkInit
 	public static void registerPackets(final RegisterPayloadHandlersEvent event)
 	{
 		final PayloadRegistrar registrar = event.registrar("1");
+		registrar.playToClient(ClientboundAntlineGraphPacket.TYPE, ClientboundAntlineGraphPacket.STREAM_CODEC, ClientboundAntlineGraphPacket::handle);
+		registrar.playToServer(ServerboundAntlineActionPacket.TYPE, ServerboundAntlineActionPacket.STREAM_CODEC, ServerboundAntlineActionPacket::handle);
 
 		//Server
 

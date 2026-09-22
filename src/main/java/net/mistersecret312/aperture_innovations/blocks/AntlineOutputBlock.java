@@ -37,7 +37,7 @@ import org.jetbrains.annotations.Nullable;
 import java.awt.*;
 import java.util.List;
 
-import static net.mistersecret312.aperture_innovations.blocks.AntlineBlock.*;
+import static net.mistersecret312.aperture_innovations.blocks.AntlineEndpointShapes.*;
 
 public class AntlineOutputBlock extends BaseEntityBlock
 {
@@ -88,6 +88,9 @@ public class AntlineOutputBlock extends BaseEntityBlock
 			if(player.isCrouching())
 				antline.activeColor = color;
 			else antline.color = color;
+			antline.defaultColors = false;
+			antline.setChanged();
+			level.sendBlockUpdated(pos, state, state, 3);
 
 			return ItemInteractionResult.sidedSuccess(level.isClientSide());
 		}
@@ -178,6 +181,14 @@ public class AntlineOutputBlock extends BaseEntityBlock
 				return output.signal;
 		}
 		return 0;
+	}
+
+	@Override
+	protected boolean isSignalSource(BlockState state) { return true; }
+
+	@Override
+	protected int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
+		return level.getBlockEntity(pos) instanceof AntlineOutputBlockEntity output ? output.signal : 0;
 	}
 
 	@Override

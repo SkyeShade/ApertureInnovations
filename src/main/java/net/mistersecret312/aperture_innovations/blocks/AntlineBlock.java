@@ -43,6 +43,7 @@ import net.mistersecret312.aperture_innovations.init.ItemInit;
 import net.mistersecret312.aperture_innovations.items.ColorfulGelItem;
 import net.mistersecret312.aperture_innovations.neo_events.AntlineActivateEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.EventHooks;
 import org.jetbrains.annotations.Nullable;
 
 import java.awt.*;
@@ -350,7 +351,7 @@ public class AntlineBlock extends BaseEntityBlock
 		if (destroyTime == -1.0F) {
 			return 0.0F;
 		} else {
-			int i = net.neoforged.neoforge.event.EventHooks.doPlayerHarvestCheck(player, state, level, pos) ? 30 : 100;
+			int i = EventHooks.doPlayerHarvestCheck(player, state, level, pos) ? 30 : 100;
 			return digSpeed / destroyTime / (float)i;
 		}
 	}
@@ -368,9 +369,8 @@ public class AntlineBlock extends BaseEntityBlock
 	@Override
 	public @Nullable BlockState getStateForPlacement(BlockPlaceContext context)
 	{
-		BlockState state = this.defaultBlockState();
-		state = state.setValue(NORMAL, context.getClickedFace());
-		return state;
+		// Registration and existing instances remain readable; new paths belong to the MultiTool graph.
+		return null;
 	}
 
 	@Override

@@ -87,6 +87,8 @@ public class MultiToolItem extends Item implements GeoItem, IItemConfiguration
 
 		components.add(Component.translatable("tooltip.aperture_innovations.multi_tool").withStyle(ChatFormatting.DARK_PURPLE));
 		components.add(Component.translatable("tooltip.aperture_innovations.multi_tool_2").withStyle(ChatFormatting.DARK_PURPLE));
+		components.add(Component.literal("M: Configure / Draw Antline. Enter: confirm. Backspace: undo. X: cancel.").withStyle(ChatFormatting.AQUA));
+		components.add(Component.literal("Shift-click: waypoint. P: port. Ctrl-click: independent lane.").withStyle(ChatFormatting.GRAY));
 
 		Level level = context.level();
 		if(level != null)
@@ -100,6 +102,8 @@ public class MultiToolItem extends Item implements GeoItem, IItemConfiguration
 	@Override
 	public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand usedHand)
 	{
+		if (player.getItemInHand(usedHand).getOrDefault(DataComponentInit.ANTLINE_DRAW, false))
+			return InteractionResultHolder.success(player.getItemInHand(usedHand));
 		InteractionHand otherHand;
 		if(usedHand == InteractionHand.MAIN_HAND)
 			otherHand = InteractionHand.OFF_HAND;
@@ -127,6 +131,7 @@ public class MultiToolItem extends Item implements GeoItem, IItemConfiguration
 	@Override
 	public @NotNull InteractionResult useOn(@NotNull UseOnContext context)
 	{
+		if (context.getItemInHand().getOrDefault(DataComponentInit.ANTLINE_DRAW, false)) return InteractionResult.SUCCESS;
 		Level level = context.getLevel();
 		BlockPos pos = context.getClickedPos();
 

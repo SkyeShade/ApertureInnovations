@@ -43,7 +43,7 @@ public class Antline
 
 		for(String key : links.getAllKeys())
 		{
-			int[] xyz = blocks.getIntArray(key);
+			int[] xyz = links.getIntArray(key);
 			antline.links.add(new BlockPos(xyz[0], xyz[1], xyz[2]));
 		}
 

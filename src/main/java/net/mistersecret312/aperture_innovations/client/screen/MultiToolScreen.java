@@ -26,10 +26,12 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
+import java.util.function.Consumer;
 
 public class MultiToolScreen extends Screen
 {
 	public HashMap<String, Object> properties = new HashMap<>();
+	public Consumer<HashMap<String, Object>> graphApply;
 	public HashMap<String, Category> categories = new HashMap<>();
 
 	public HashMap<Category, List<Renderable>> categoryWidgets = new HashMap<>();
@@ -221,6 +223,7 @@ public class MultiToolScreen extends Screen
 
 		if(this.config == null)
 			return;
+		if (graphApply != null) { graphApply.accept(properties); return; }
 
 		for(ConfigurationProperty<?> property : this.config.getConfigurationProperties(Minecraft.getInstance().level.registryAccess()))
 		{

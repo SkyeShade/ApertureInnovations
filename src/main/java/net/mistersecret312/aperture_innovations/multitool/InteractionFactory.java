@@ -5,6 +5,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractStringWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.PlainTextButton;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
@@ -29,17 +30,30 @@ public class InteractionFactory
 						if(object instanceof Boolean bool)
 						{
 							screen.properties.put(property.getName(), !bool);
+							press.setMessage(Component.translatable(property.getTranslatable()).append(!bool ? ": On" : ": Off"));
+							screen.renderer.applyFakeState(screen.properties);
 						}
 					},
 				Minecraft.getInstance().font);
 
+		button.setMessage(component.copy().append(Boolean.TRUE.equals(screen.properties.get(name)) ? ": On" : ": Off"));
+		button.setWidth(Minecraft.getInstance().font.width(button.getMessage()));
 		screen.addCategoryWidget(button, screen.categories.get(property.getCategory()));
 		return 24;
 	}
 
 	public static int makeWidget(InteractionType.NumberField field, ConfigurationProperty<?> property, int x, int y, MultiToolScreen screen)
 	{
-		return 24;
+		EditBox box = new EditBox(Minecraft.getInstance().font, x, y, 100, 18, Component.translatable(property.getTranslatable()));
+		box.setMaxLength(10);
+		box.setTooltip(Tooltip.create(Component.translatable(property.getTranslatable())));
+		box.setValue(property.get().toString());
+		box.setResponder(value -> {
+			try { screen.properties.put(property.getName(), Integer.parseInt(value)); screen.renderer.applyFakeState(screen.properties); }
+			catch (NumberFormatException ignored) { }
+		});
+		screen.addCategoryWidget(box, screen.categories.get(property.getCategory()));
+		return 26;
 	}
 
 	public static int makeWidget(InteractionType.RGBColorPicker colorPicker, ConfigurationProperty<?> property, int x, int y, MultiToolScreen screen)
@@ -310,7 +324,16 @@ public class InteractionFactory
 
 	public static int makeWidget(InteractionType.TextField field, ConfigurationProperty<?> property, int x, int y, MultiToolScreen screen)
 	{
-		return 24;
+		EditBox box = new EditBox(Minecraft.getInstance().font, x, y, 140, 18, Component.translatable(property.getTranslatable()));
+		box.setMaxLength(field.maxSymbols);
+		box.setTooltip(Tooltip.create(Component.translatable(property.getTranslatable())));
+		box.setValue(property.get().toString());
+		box.setResponder(value -> {
+			ResourceLocation location = ResourceLocation.tryParse(value);
+			if (location != null) { screen.properties.put(property.getName(), location); screen.renderer.applyFakeState(screen.properties); }
+		});
+		screen.addCategoryWidget(box, screen.categories.get(property.getCategory()));
+		return 26;
 	}
 
 	public static int makeWidget(InteractionType.Slider sliderType, ConfigurationProperty<?> property, int x, int y, MultiToolScreen screen)

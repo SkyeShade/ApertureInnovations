@@ -26,16 +26,17 @@ public class AntlineTimerRenderer implements BlockEntityRenderer<AntlineTimerBlo
 						   MultiBufferSource bufferSource, int packedLight, int packedOverlay)
 	{
 		String activity = blockEntity.getBlockState().getValue(AntlineTimerBlock.ACTIVE) ? "_active" : "";
-		float time =  ((float) blockEntity.time / (float) blockEntity.maxTime) * 8f;
+		float time = blockEntity.remaining(partialTick) / blockEntity.visualDuration() * 8f;
 		int segment = (int) time;
 
 		float progress = time-segment;
 		int color = blockEntity.getBlockState().getValue(AntlineTimerBlock.ACTIVE) ? blockEntity.activeColor : blockEntity.color;
+		if (blockEntity.defaultColors) color = -1;
 
 		ResourceLocation backTexture;
 		ResourceLocation activityTexture = ResourceLocation.fromNamespaceAndPath(ApertureInnovations.MODID,
 				"textures/antline/timer/timer_" + segment + ".png");
-		if(color == -1)
+		if(blockEntity.defaultColors)
 		{
 			backTexture = ResourceLocation.fromNamespaceAndPath(ApertureInnovations.MODID,
 					"textures/antline/timer/timer_background" + activity + ".png");

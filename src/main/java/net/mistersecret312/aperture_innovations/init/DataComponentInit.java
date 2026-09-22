@@ -15,6 +15,8 @@ public class DataComponentInit
 {
 	public static final DeferredRegister<DataComponentType<?>> DATA_COMPONENTS = DeferredRegister.createDataComponents(
 			Registries.DATA_COMPONENT_TYPE, ApertureInnovations.MODID);
+	public static final DeferredHolder<DataComponentType<?>, DataComponentType<Boolean>> ANTLINE_DRAW =
+			register("antline_draw", builder -> builder.persistent(Codec.BOOL));
 
 	public static final DeferredHolder<DataComponentType<?>, DataComponentType<Long>> ENERGY = register("energy", builder -> builder.persistent(
 			Codec.LONG));

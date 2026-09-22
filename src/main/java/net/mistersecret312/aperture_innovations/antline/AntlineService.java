@@ -1,0 +1,246 @@
+package net.mistersecret312.aperture_innovations.antline;
+
+import java.util.*;
+import net.minecraft.core.*;
+import net.minecraft.nbt.*;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.*;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.*;
+import net.mistersecret312.aperture_innovations.ApertureInnovations;
+import net.mistersecret312.aperture_innovations.data.AntlineData;
+import net.mistersecret312.aperture_innovations.data.antline.graph.*;
+import net.mistersecret312.aperture_innovations.init.DataComponentInit;
+import net.mistersecret312.aperture_innovations.items.MultiToolItem;
+import net.mistersecret312.aperture_innovations.network.ClientboundAntlineGraphPacket;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+@EventBusSubscriber(modid = ApertureInnovations.MODID)
+public final class AntlineService
+{
+    private static final Map<ServerLevel,AntlineService> SERVICES = new IdentityHashMap<>();
+    private final ServerLevel level;
+    private final AntlineRuntime runtime;
+    private final Map<UUID,AntlinePlacementSession> sessions = new HashMap<>();
+    private final Map<UUID,View> views = new HashMap<>();
+    private final Map<UUID,Long> lastActions = new HashMap<>();
+    private final Map<UUID,Long> lastResyncs = new HashMap<>();
+    private AntlineSignalEngine engine;
+    private long compiledRevision = -1;
+    private Map<AntlineSignalEngine.Address,Integer> lastSources = Map.of();
+    private final Map<AntlineEndpointRef,Integer> delivered = new HashMap<>();
+    private final Map<AntlineEndpointRef,Object> endpointInstances = new HashMap<>();
+    private AntlineSignalEngine.Result result;
+    private static final class View {
+        final Map<UUID,AntlineEdge> edges = new HashMap<>();
+        final Map<UUID,AntlineNode> nodes = new HashMap<>();
+        final Map<UUID,Integer> states = new HashMap<>();
+        long revision = -1;
+    }
+    private AntlineService(ServerLevel level) { this.level = level; runtime = new AntlineRuntime(AntlineData.get(level).graph(level)); }
+    public static AntlineService get(ServerLevel level) { return SERVICES.computeIfAbsent(level,AntlineService::new); }
+    @SubscribeEvent public static void tickLevel(LevelTickEvent.Post event) { if (event.getLevel() instanceof ServerLevel level) get(level).tick(); }
+    @SubscribeEvent public static void unload(LevelEvent.Unload event) { if (event.getLevel() instanceof ServerLevel level) SERVICES.remove(level); }
+    public static ItemStack tool(ServerPlayer player) {
+        if (player.getMainHandItem().getItem() instanceof MultiToolItem) return player.getMainHandItem();
+        if (player.getOffhandItem().getItem() instanceof MultiToolItem) return player.getOffhandItem();
+        return ItemStack.EMPTY;
+    }
+    public static boolean drawing(ItemStack stack) { return stack.getOrDefault(DataComponentInit.ANTLINE_DRAW,false); }
+    private AntlineGraph graph() { return runtime.graph; }
+
+    private void tick() {
+        runtime.index();
+        Set<UUID> unavailable = new HashSet<>();
+        Map<SurfacePoint,Boolean> surfaces = new HashMap<>();
+        for (AntlineEdge edge : graph().edges().values()) if (edge.path().points().stream().anyMatch(p -> !surfaces.computeIfAbsent(p,q -> SurfacePathfinder.available(level,q)))) unavailable.add(edge.id());
+        boolean recompile = compiledRevision != graph().revision() || !runtime.unavailable.equals(unavailable);
+        runtime.unavailable.clear(); runtime.unavailable.addAll(unavailable);
+        if (recompile) { engine = new AntlineSignalEngine(graph(),unavailable); compiledRevision = graph().revision(); }
+        Map<AntlineSignalEngine.Address,Integer> sources = new HashMap<>();
+        for (AntlineNode node : graph().nodes().values()) if (node.endpoint() != null && SurfacePathfinder.available(level,node.point()))
+            sources.put(new AntlineSignalEngine.Address(node.id(),3),AntlineEndpointResolver.sample(level,node.endpoint()));
+        if (recompile || result == null || !sources.equals(lastSources)) {
+            result = engine.settle(sources); lastSources = Map.copyOf(sources);
+            runtime.signals.clear(); runtime.signals.putAll(result.edges()); runtime.faults.clear(); runtime.faults.addAll(result.faults());
+        }
+        Map<AntlineEndpointRef,Integer> inputs = new HashMap<>();
+        for (AntlineNode node : graph().nodes().values()) if (node.endpoint() != null && AntlineEndpointResolver.available(level,node.endpoint()))
+            inputs.merge(node.endpoint(),result.ports().getOrDefault(new AntlineSignalEngine.Address(node.id(),0),0),Math::max);
+        for (AntlineEndpointRef old : new ArrayList<>(delivered.keySet())) if (!inputs.containsKey(old)) {
+            AntlineEndpointResolver.apply(level,old,0); delivered.remove(old); endpointInstances.remove(old);
+        }
+        inputs.forEach((ref,strength) -> {
+            Object instance = level.getBlockEntity(ref.position());
+            if (endpointInstances.get(ref) != instance) { delivered.remove(ref); endpointInstances.put(ref,instance); }
+            if (!Objects.equals(delivered.get(ref),strength)) { AntlineEndpointResolver.apply(level,ref,strength); delivered.put(ref,strength); }
+        });
+        Set<UUID> players = new HashSet<>();
+        for (ServerPlayer player : level.players()) {
+            players.add(player.getUUID());
+            AntlinePlacementSession session = sessions.get(player.getUUID());
+            if (session != null && (tool(player).isEmpty() || !drawing(tool(player)) || player.isDeadOrDying() || level.getGameTime()-session.touched > 1200)) cancel(player,"Draft cancelled");
+            if (level.getGameTime()%5 == 0 || !views.containsKey(player.getUUID()) || recompile) synchronize(player);
+        }
+        sessions.keySet().retainAll(players); views.keySet().retainAll(players); lastActions.keySet().retainAll(players); lastResyncs.keySet().retainAll(players);
+    }
+
+    private CompoundTag envelope(String action) {
+        CompoundTag t = new CompoundTag(); t.putString("action",action); t.putString("dimension",graph().dimension().toString());
+        t.putUUID("graph",graph().id()); t.putLong("revision",graph().revision()); return t;
+    }
+    private void send(ServerPlayer player, CompoundTag tag) { PacketDistributor.sendToPlayer(player,new ClientboundAntlineGraphPacket(tag)); }
+    private void synchronize(ServerPlayer player) {
+        View view = views.get(player.getUUID());
+        if (view == null) { view = new View(); views.put(player.getUUID(),view); send(player,envelope("reset")); }
+        runtime.index();
+        Set<UUID> visible = new TreeSet<>();
+        int radius = Math.min(8,level.getServer().getPlayerList().getViewDistance()); ChunkPos center = player.chunkPosition();
+        for (int x = center.x-radius; x <= center.x+radius; x++) for (int z = center.z-radius; z <= center.z+radius; z++)
+            if (level.hasChunk(x,z)) visible.addAll(runtime.chunks.getOrDefault(ChunkPos.asLong(x,z),Set.of()));
+        for (UUID id : new ArrayList<>(view.edges.keySet())) if (!visible.contains(id)) {
+            CompoundTag t = envelope("remove"); t.putUUID("id",id); send(player,t); view.edges.remove(id); view.states.remove(id);
+        }
+        ListTag states = new ListTag();
+        for (UUID id : visible) {
+            AntlineEdge edge = graph().edges().get(id);
+            AntlineNode from = graph().nodes().get(edge.from()), to = graph().nodes().get(edge.to());
+            if (!edge.equals(view.edges.get(id)) || !from.equals(view.nodes.get(from.id())) || !to.equals(view.nodes.get(to.id()))) {
+                CompoundTag t = envelope("upsert"); t.put("edge",edge.save()); ListTag nodes = new ListTag();
+                nodes.add(graph().nodes().get(edge.from()).save()); nodes.add(graph().nodes().get(edge.to()).save()); t.put("nodes",nodes);
+                send(player,t); view.edges.put(id,edge); view.nodes.put(from.id(),from); view.nodes.put(to.id(),to);
+            }
+            int strength = runtime.signals.getOrDefault(id,0), state = strength | (runtime.unavailable.contains(id) ? 16 : 0) | (runtime.faults.contains(id) ? 32 : 0);
+            if (!Objects.equals(view.states.get(id),state)) {
+                CompoundTag s = new CompoundTag(); s.putUUID("id",id); s.putInt("signal",strength); s.putBoolean("unavailable",(state&16)!=0); s.putBoolean("fault",(state&32)!=0); states.add(s); view.states.put(id,state);
+            }
+            if (states.size() >= 128) { CompoundTag t = envelope("state"); t.put("states",states); send(player,t); states = new ListTag(); }
+        }
+        if (!states.isEmpty()) { CompoundTag t = envelope("state"); t.put("states",states); send(player,t); }
+        if (view.revision != graph().revision()) send(player,envelope("revision"));
+        view.revision = graph().revision();
+    }
+
+    public void action(ServerPlayer player, CompoundTag request) {
+        if (request.getString("action").equals("resync")) {
+            if (level.getGameTime()-lastResyncs.getOrDefault(player.getUUID(),-100L) >= 20) {
+                lastResyncs.put(player.getUUID(),level.getGameTime()); views.remove(player.getUUID()); synchronize(player);
+            }
+            return;
+        }
+        if (request.getString("action").equals("cancel")) { cancel(player,"Draft cancelled"); return; }
+        ItemStack stack = tool(player);
+        if (stack.isEmpty() || player.isSpectator() || !level.dimension().location().toString().equals(request.getString("dimension"))) return;
+        long now = level.getGameTime();
+        if (lastActions.getOrDefault(player.getUUID(),-1L) == now) return;
+        lastActions.put(player.getUUID(),now);
+        String action = request.getString("action");
+        if (action.equals("mode")) {
+            stack.set(DataComponentInit.ANTLINE_DRAW,!drawing(stack)); cancel(player, drawing(stack) ? "Draw Antline: right-click start, Shift-click waypoint, Enter confirm" : "Configure mode"); return;
+        }
+        if (action.equals("configure") || action.equals("delete")) {
+            if (!drawing(stack)) configure(player,request,action.equals("delete")); return;
+        }
+        if (!drawing(stack)) return;
+        AntlinePlacementSession session = sessions.get(player.getUUID());
+        if (session != null && (!request.hasUUID("session") || !session.id.equals(request.getUUID("session")) || session.sequence != request.getInt("sequence"))) { preview(player,session,"Stale draft; refreshed"); return; }
+        if (request.getLong("revision") != graph().revision() || session != null && session.revision != graph().revision()) { cancel(player,"Antline graph changed; start again"); synchronize(player); return; }
+        try {
+            if (action.equals("undo")) {
+                if (session == null) return;
+                if (session.destination == null && session.points.size() == 1) cancel(player,"Draft cancelled");
+                else { session.undo(); preview(player,session,"Last point removed"); } return;
+            }
+            if (action.equals("confirm")) {
+                if (session == null || session.candidate == null || session.destination == null) return;
+                if (!reachable(player,session.destination.point()) || !SurfacePathfinder.validate(level,session.candidate)) { cancel(player,"Surface changed or destination out of reach"); return; }
+                if (session.start.endpoint() != null && !AntlineEndpointResolver.available(level,session.start.endpoint())
+                        || session.destination.endpoint() != null && !AntlineEndpointResolver.available(level,session.destination.endpoint())) {
+                    cancel(player,"Endpoint changed; start again"); return;
+                }
+                AntlineEdge edge = new AntlineEdge(UUID.randomUUID(),session.start.id(),session.startPort,session.destination.id(),session.destinationPort,session.start.channel(),session.candidate,AntlineStyle.DEFAULT);
+                Map<UUID,List<AntlineNode>> splits = new LinkedHashMap<>();
+                if (session.startSplit != null) splits.computeIfAbsent(session.startSplit,k -> new ArrayList<>()).add(session.start);
+                if (session.destinationSplit != null) splits.computeIfAbsent(session.destinationSplit,k -> new ArrayList<>()).add(session.destination);
+                // All cuts have been selected against the same revision and are validated before mutation.
+                for (var split : splits.entrySet()) for (AntlineNode node : split.getValue()) {
+                    AntlineEdge original = graph().edges().get(split.getKey());
+                    int index = original == null ? -1 : original.path().points().indexOf(node.point());
+                    if (index <= 0 || index >= original.path().points().size()-1) { cancel(player,"Junction changed; start again"); return; }
+                }
+                for (var split : splits.entrySet()) graph().splitEdge(split.getKey(),split.getValue());
+                graph().connect(session.start,session.destination,edge); AntlineData.get(level).setDirty(); cancel(player,"Antline committed"); synchronize(player); return;
+            }
+            if (!action.equals("click")) return;
+            Vec3 eye = player.getEyePosition(), end = eye.add(player.getLookAngle().scale(player.blockInteractionRange()));
+            BlockHitResult hit = level.clip(new ClipContext(eye,end,ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player));
+            if (hit.getType() != HitResult.Type.BLOCK || !level.mayInteract(player,hit.getBlockPos())) return;
+            SurfacePoint point = AntlineEndpointResolver.point(level,hit.getBlockPos(),hit.getDirection(),hit.getLocation());
+            if (!reachable(player,point) || !SurfacePathfinder.available(level,point)) { message(player,"Aim at a loaded, exposed supporting face"); return; }
+            int selected = request.contains("port") ? request.getInt("port") : -1;
+            if (selected < -1 || selected > 3) return;
+            if (session == null) {
+                Anchor anchor = node(point,request.getBoolean("independent")); AntlineNode start = anchor.node();
+                int port = selected < 0 ? start.endpoint() != null || start.gate() ? 3 : 0 : selected; start.port(port);
+                session = new AntlinePlacementSession(graph().revision(),start,port,now); session.startSplit = anchor.split(); sessions.put(player.getUUID(),session); preview(player,session,"Start selected"); return;
+            }
+            if (session.destination != null) { preview(player,session,"Enter confirms; Backspace removes destination"); return; }
+            if (request.getBoolean("waypoint")) {
+                if (session.points.size() > SurfacePathfinder.MAX_WAYPOINTS) { message(player,"At most eight waypoints"); return; }
+                session.points.add(point); session.sequence++; session.touched = now; preview(player,session,"Waypoint added"); return;
+            }
+            Anchor anchor = node(point,request.getBoolean("independent")); AntlineNode destination = anchor.node();
+            int port = selected < 0 ? 0 : selected; destination.port(port);
+            if (!session.start.channel().equals(destination.channel())) { message(player,"Endpoint channels must match"); return; }
+            List<SurfacePoint> targets = new ArrayList<>(session.points); targets.add(destination.point());
+            Optional<SurfacePath> path = SurfacePathfinder.find(level,targets);
+            if (path.isEmpty()) { message(player,"No surface route within search limits; add a waypoint"); return; }
+            session.destination = destination; session.destinationSplit = anchor.split(); session.destinationPort = port; session.candidate = path.get(); session.sequence++; session.touched = now;
+            preview(player,session,"Server route ready: Enter confirms, Backspace edits, X cancels");
+        } catch (IllegalArgumentException exception) { message(player,"Invalid Antline port or edit: " + exception.getMessage()); }
+    }
+
+    private record Anchor(AntlineNode node, UUID split) {}
+    private Anchor node(SurfacePoint point, boolean independent) {
+        if (!independent) for (AntlineNode n : graph().nodes().values()) if (n.point().equals(point)) return new Anchor(n,null);
+        AntlineEndpointRef ref = AntlineEndpointResolver.reference(level,point);
+        AntlineNode.Kind kind = ref == null ? AntlineNode.Kind.JUNCTION : AntlineNode.Kind.ENDPOINT;
+        String channel = "aperture_innovations:default"; UUID split = null;
+        if (!independent && ref == null) for (AntlineEdge e : graph().edges().values()) {
+            int index = e.path().points().indexOf(point);
+            if (index > 0 && index < e.path().points().size()-1) { split = e.id(); channel = e.channel(); break; }
+        }
+        return new Anchor(new AntlineNode(UUID.randomUUID(),point,kind,AntlineNode.ports(kind),channel,1,false,ref),split);
+    }
+    private boolean reachable(ServerPlayer player, SurfacePoint point) {
+        return player.getEyePosition().distanceTo(point.position()) <= player.blockInteractionRange()+.75 && level.hasChunkAt(point.support()) && level.mayInteract(player,point.support());
+    }
+    private void preview(ServerPlayer player, AntlinePlacementSession session, String message) {
+        CompoundTag t = envelope("draft"); t.merge(session.savePreview()); send(player,t); message(player,message);
+    }
+    private void cancel(ServerPlayer player, String message) { sessions.remove(player.getUUID()); send(player,envelope("draft")); message(player,message); }
+    private void message(ServerPlayer player, String text) { player.displayClientMessage(Component.literal(text),true); }
+    private void configure(ServerPlayer player, CompoundTag request, boolean delete) {
+        if (request.getLong("revision") != graph().revision() || !request.hasUUID("target")) { synchronize(player); message(player,"Antline changed; reopen configuration"); return; }
+        UUID id = request.getUUID("target"); boolean node = request.getBoolean("node");
+        AntlineNode n = graph().nodes().get(id); AntlineEdge e = graph().edges().get(id);
+        if (node ? n == null || !reachable(player,n.point()) : e == null || e.path().points().stream().noneMatch(p -> reachable(player,p))) return;
+        if (delete) {
+            if (node) { message(player,"Aim between nodes to delete an edge"); return; }
+            graph().removeEdge(id);
+        } else {
+            try {
+                AntlineGraphConfiguration config = new AntlineGraphConfiguration(node ? n : null,node ? null : e);
+                config.apply(request.getCompound("properties"),level.registryAccess());
+                if (node) graph().replaceNode(config.node()); else graph().replaceEdge(config.edge());
+            } catch (IllegalArgumentException exception) { message(player,"Invalid Antline configuration"); return; }
+        }
+        AntlineData.get(level).setDirty(); synchronize(player);
+    }
+}

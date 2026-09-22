@@ -36,12 +36,13 @@ import net.mistersecret312.aperture_innovations.block_entities.LargeButtonBlockE
 import net.mistersecret312.aperture_innovations.init.BlockEntityInit;
 import net.mistersecret312.aperture_innovations.init.ItemInit;
 import net.mistersecret312.aperture_innovations.items.ColorfulGelItem;
+import net.mistersecret312.aperture_innovations.items.MultiToolItem;
 import org.jetbrains.annotations.Nullable;
 
 import java.awt.*;
 import java.util.List;
 
-import static net.mistersecret312.aperture_innovations.blocks.AntlineBlock.*;
+import static net.mistersecret312.aperture_innovations.blocks.AntlineEndpointShapes.*;
 
 public class AntlineTimerBlock extends BaseEntityBlock
 {
@@ -80,6 +81,8 @@ public class AntlineTimerBlock extends BaseEntityBlock
 	protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
 											  Player player, InteractionHand hand, BlockHitResult hitResult)
 	{
+		if (stack.getItem() instanceof MultiToolItem)
+			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
 		if(stack.is(ItemInit.COLORFUL_GEL))
 		{
 			ColorfulGelItem gel = (ColorfulGelItem) stack.getItem();
@@ -92,6 +95,9 @@ public class AntlineTimerBlock extends BaseEntityBlock
 			if(player.isCrouching())
 				antline.activeColor = color;
 			else antline.color = color;
+			antline.defaultColors = false;
+			antline.setChanged();
+			level.sendBlockUpdated(pos, state, state, 3);
 
 			return ItemInteractionResult.sidedSuccess(level.isClientSide());
 		}
@@ -108,6 +114,9 @@ public class AntlineTimerBlock extends BaseEntityBlock
 			else antline.maxTime += 5;
 
 			antline.time = antline.maxTime;
+			antline.maxTime = Math.clamp(antline.maxTime, 1, 72000);
+			antline.setChanged();
+			level.sendBlockUpdated(pos, state, state, 3);
 
 			player.displayClientMessage(Component.literal("Set Timer countdown to " + (antline.maxTime / 20f) + " seconds"), true);
 		}
@@ -183,13 +192,19 @@ public class AntlineTimerBlock extends BaseEntityBlock
 		{
 			if(timer.isActive())
 			{
-				float timerProgress = ((float) timer.time / (float) timer.maxTime);
-
-				return (int) (timer.signal * timerProgress);
+				return timer.outputStrength();
 			}
 		}
 
 		return 0;
+	}
+
+	@Override
+	protected boolean isSignalSource(BlockState state) { return true; }
+
+	@Override
+	protected int getSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
+		return level.getBlockEntity(pos) instanceof AntlineTimerBlockEntity timer ? timer.outputStrength() : 0;
 	}
 
 	@Override

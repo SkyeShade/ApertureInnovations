@@ -23,6 +23,8 @@ public class MultiToolConfigTypeInit
 
 	public static final DeferredHolder<ConfigurationType<?>, ConfigurationType<Integer>> INT =
 			TYPES.register("integer", () -> new ConfigurationType<>(ByteBufCodecs.INT));
+	public static final DeferredHolder<ConfigurationType<?>, ConfigurationType<Boolean>> BOOL =
+			TYPES.register("boolean", () -> new ConfigurationType<>(ByteBufCodecs.BOOL));
 
 	public static final DeferredHolder<ConfigurationType<?>, ConfigurationType<Float>> FLOAT =
 			TYPES.register("float", () -> new ConfigurationType<>(ByteBufCodecs.FLOAT));

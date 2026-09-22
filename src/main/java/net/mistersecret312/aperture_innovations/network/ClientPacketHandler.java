@@ -2,6 +2,7 @@ package net.mistersecret312.aperture_innovations.network;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
@@ -14,6 +15,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.mistersecret312.aperture_innovations.block_entities.AntlineBlockEntity;
+import net.mistersecret312.aperture_innovations.client.antline.AntlineClientControls;
+import net.mistersecret312.aperture_innovations.client.antline.ClientAntlineGraphCache;
 import net.mistersecret312.aperture_innovations.block_entities.AntlineOutputBlockEntity;
 import net.mistersecret312.aperture_innovations.block_entities.VitalApparatusVentBlockEntity;
 import net.mistersecret312.aperture_innovations.block_entities.multiblock.MasterBlockEntity;
@@ -44,6 +47,11 @@ import java.util.UUID;
 
 public class ClientPacketHandler
 {
+	public static void handleAntlineGraph(CompoundTag tag) {
+		AntlineClientControls.response();
+		if (Minecraft.getInstance().level != null && Minecraft.getInstance().level.dimension().location().toString().equals(tag.getString("dimension")))
+			ClientAntlineGraphCache.receive(tag);
+	}
 	public static void syncPortalData(UUID linkID, boolean isPrimary, Portal portal, ResourceLocation variant)
 	{
 		ClientPortalLink link = PortalRenderer.LINKS.getOrDefault(linkID, new ClientPortalLink());

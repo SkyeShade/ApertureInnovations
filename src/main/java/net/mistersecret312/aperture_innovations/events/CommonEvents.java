@@ -29,6 +29,7 @@ import net.mistersecret312.aperture_innovations.block_entities.AntlineBlockEntit
 import net.mistersecret312.aperture_innovations.block_entities.AntlineOutputBlockEntity;
 import net.mistersecret312.aperture_innovations.block_entities.AntlineTimerBlockEntity;
 import net.mistersecret312.aperture_innovations.block_entities.VitalApparatusVentBlockEntity;
+import net.mistersecret312.aperture_innovations.antline.AntlineEndpointResolver;
 import net.mistersecret312.aperture_innovations.block_entities.multiblock.MasterBlockEntity;
 import net.mistersecret312.aperture_innovations.blocks.AntlineOutputBlock;
 import net.mistersecret312.aperture_innovations.blocks.AntlineTimerBlock;
@@ -195,6 +196,7 @@ public class CommonEvents
 		{
 			ItemStack main = player.getMainHandItem();
 			ItemStack off = player.getOffhandItem();
+			if (main.getOrDefault(DataComponentInit.ANTLINE_DRAW, false) || off.getOrDefault(DataComponentInit.ANTLINE_DRAW, false)) return;
 			boolean hasMultiTool = main.is(ItemInit.MULTI_TOOL.get()) || off.is(ItemInit.MULTI_TOOL.get());
 			if(!hasMultiTool) return;
 
@@ -327,54 +329,8 @@ public class CommonEvents
 		if(antline == null)
 			return;
 
-		BlockState activatedBlockState = level.getBlockState(activatedBlockPos);
-
-		if(activatedBlockState.getBlock() instanceof DummyBlock dummyBlock)
-		{
-			MasterBlockEntity master = dummyBlock.getMaster(level, activatedBlockPos);
-			if(master instanceof VitalApparatusVentBlockEntity vent)
-			{
-				vent.toggleHatch(signal != 0);
-
-				if(signal != 0)
-				{
-					vent.fizzleTrackedEntity(level);
-				}
-			}
-		}
-
-		if(activatedBlockState.getBlock() instanceof AntlineOutputBlock)
-		{
-			activatedBlockState = activatedBlockState.setValue(AntlineOutputBlock.ACTIVE, signal != 0);
-			BlockEntity blockEntity = level.getBlockEntity(activatedBlockPos);
-			if(blockEntity instanceof AntlineOutputBlockEntity output)
-				output.signal = signal;
-
-			level.setBlock(activatedBlockPos, activatedBlockState, 16 | 2);
-			BlockPos relativePos = activatedBlockPos.relative(activatedBlockState.getValue(AntlineOutputBlock.NORMAL).getOpposite());
-			level.updateNeighborsAt(relativePos, activatedBlockState.getBlock());
-		}
-
-		if(activatedBlockState.getBlock() instanceof AntlineTimerBlock)
-		{
-			if(signal == 0)
-				return;
-			if(activatedBlockState.getValue(AntlineTimerBlock.ACTIVE))
-				return;
-
-			activatedBlockState = activatedBlockState.setValue(AntlineTimerBlock.ACTIVE, true);
-			BlockEntity blockEntity = level.getBlockEntity(activatedBlockPos);
-			if(blockEntity instanceof AntlineTimerBlockEntity output)
-			{
-				output.signal = signal;
-				output.time = output.maxTime;
-				output.soundTime = 20;
-			}
-
-			level.setBlock(activatedBlockPos, activatedBlockState, 16 | 2);
-			BlockPos relativePos = activatedBlockPos.relative(activatedBlockState.getValue(AntlineTimerBlock.NORMAL).getOpposite());
-			level.updateNeighborsAt(relativePos, activatedBlockState.getBlock());
-		}
+		var endpoint = AntlineEndpointResolver.resolve(level, activatedBlockPos);
+		if (endpoint != null) endpoint.acceptAntline("signal", signal);
 
 	}
 }

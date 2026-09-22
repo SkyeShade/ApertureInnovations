@@ -14,6 +14,7 @@ import net.minecraft.util.FastColor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DispenserBlock;
 import net.mistersecret312.aperture_innovations.client.Layers;
+import net.mistersecret312.aperture_innovations.client.antline.AntlineClientControls;
 import net.mistersecret312.aperture_innovations.client.TintBakedModelWrapper;
 import net.mistersecret312.aperture_innovations.client.overlay.CrosshairOverlay;
 import net.mistersecret312.aperture_innovations.client.renderer.*;
@@ -246,6 +247,7 @@ public class ApertureInnovations
 		@SubscribeEvent
 		public static void registerKeybindings(RegisterKeyMappingsEvent event)
 		{
+			AntlineClientControls.register(event);
 			event.register(RESET_PORTAL_GUN.get());
 			event.register(PICK_UP.get());
 			event.register(PRIMARY_FIRE.get());

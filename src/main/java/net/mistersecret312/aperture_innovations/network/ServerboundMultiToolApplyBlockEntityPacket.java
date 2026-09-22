@@ -11,7 +11,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 import net.mistersecret312.aperture_innovations.ApertureInnovations;
+import net.mistersecret312.aperture_innovations.antline.AntlineService;
 import net.mistersecret312.aperture_innovations.init.MultiToolConfigTypeInit;
 import net.mistersecret312.aperture_innovations.multitool.ConfigurationProperty;
 import net.mistersecret312.aperture_innovations.multitool.ConfigurationType;
@@ -65,6 +67,9 @@ public record ServerboundMultiToolApplyBlockEntityPacket(BlockPos pos, String na
 		ctx.enqueueWork(() -> {
 			ServerPlayer player = (ServerPlayer) ctx.player();
 			ServerLevel level = (ServerLevel) player.level();
+			if (AntlineService.tool(player).isEmpty()
+					|| !level.hasChunkAt(packet.pos) || player.distanceToSqr(Vec3.atCenterOf(packet.pos)) > 64
+					|| !level.mayInteract(player, packet.pos)) return;
 
 			BlockEntity blockEntity = level.getBlockEntity(packet.pos);
 			if(blockEntity instanceof IHaveConfiguration configuration)
