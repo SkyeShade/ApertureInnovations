@@ -13,7 +13,7 @@ import net.mistersecret312.aperture_innovations.blocks.AntlineTimerBlock;
 import net.mistersecret312.aperture_innovations.init.*;
 import net.mistersecret312.aperture_innovations.multitool.*;
 
-public class AntlineTimerBlockEntity extends BlockEntity implements IAntlineConnectable, IHaveConfiguration
+public class AntlineTimerBlockEntity extends BlockEntity implements IAntlineSurfaceComponent, IHaveConfiguration
 {
     public int color = -1, activeColor = -1, signal;
     public int maxTime = 160, time = 160, soundTime = 20;
@@ -47,12 +47,12 @@ public class AntlineTimerBlockEntity extends BlockEntity implements IAntlineConn
     }
     @Override public List<ConfigurationProperty<?>> getConfigurationProperties(RegistryAccess access) {
         return List.of(
-                AntlineGraphConfiguration.integer("duration_ticks",v -> maxTime=Math.clamp(v,1,72000),() -> maxTime),
-                AntlineGraphConfiguration.toggle("retrigger",v -> retrigger=v,() -> retrigger),
-                AntlineGraphConfiguration.toggle("analog",v -> analog=v,() -> analog),
-                AntlineGraphConfiguration.toggle("default_colors",v -> defaultColors=v,() -> defaultColors),
-                AntlineGraphConfiguration.color("idle_color",v -> color=v,() -> color),
-                AntlineGraphConfiguration.color("active_color",v -> activeColor=v,() -> activeColor));
+                AntlineConfigurationProperties.integer("duration_ticks",v -> maxTime=Math.clamp(v,1,72000),() -> maxTime),
+                AntlineConfigurationProperties.toggle("retrigger",v -> retrigger=v,() -> retrigger),
+                AntlineConfigurationProperties.toggle("analog",v -> analog=v,() -> analog),
+                AntlineConfigurationProperties.toggle("default_colors",v -> defaultColors=v,() -> defaultColors),
+                AntlineConfigurationProperties.color("idle_color",v -> color=v,() -> color),
+                AntlineConfigurationProperties.color("active_color",v -> activeColor=v,() -> activeColor));
     }
     @Override public ClientboundBlockEntityDataPacket getUpdatePacket() { return ClientboundBlockEntityDataPacket.create(this); }
     @Override public CompoundTag getUpdateTag(HolderLookup.Provider registries) { return saveWithoutMetadata(registries); }

@@ -43,6 +43,8 @@ public class BlockInit
             () -> new AntlineOutputBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.REDSTONE_WIRE)));
     public static final DeferredBlock<Block> TIMER = registerBlock("antline_timer",
             () -> new AntlineTimerBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.REDSTONE_WIRE)));
+    public static final DeferredBlock<AntlineSurfaceBlock> ANTLINE_SURFACE = BLOCKS.register("antline_surface",
+            () -> new AntlineSurfaceBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.REDSTONE_WIRE).noLootTable()));
 
     public static final DeferredBlock<Block> PEDESTAL_BUTTON = BLOCKS.register("pedestal_button",
             () -> new PedestalButtonBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.WHITE_CONCRETE)));
@@ -65,8 +67,11 @@ public class BlockInit
 
     private static <T extends Block> DeferredHolder<Item, BlockItem> registerBlockItem(String name, DeferredBlock<T> block)
     {
-        return ItemInit.ITEMS.register(name, () -> new BlockItem(block.get(),
-                new Item.Properties()));
+        return ItemInit.ITEMS.register(name, () -> switch (name) {
+            case "antline_checkmark" -> new net.mistersecret312.aperture_innovations.items.AntlineSurfaceItem(block.get(),new Item.Properties(),net.mistersecret312.aperture_innovations.antline.AntlineSurfaceComponent.Kind.CHECKMARK);
+            case "antline_timer" -> new net.mistersecret312.aperture_innovations.items.AntlineSurfaceItem(block.get(),new Item.Properties(),net.mistersecret312.aperture_innovations.antline.AntlineSurfaceComponent.Kind.TIMER);
+            default -> new BlockItem(block.get(),new Item.Properties());
+        });
     }
 
     public static void register(IEventBus bus)

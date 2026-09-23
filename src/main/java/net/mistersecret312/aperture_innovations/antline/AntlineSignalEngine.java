@@ -47,13 +47,22 @@ public final class AntlineSignalEngine
         for (AntlineNode n : graph.nodes().values()) if (n.gate()) {
             List<Integer> inputs = n.ports().stream().filter(p -> p.role() == AntlineNode.Role.INPUT && connected.contains(new Address(n.id(),p.index())))
                     .map(p -> components.get(new Address(n.id(),p.index()))).toList();
-            int output = components.get(new Address(n.id(),3));
+            int output = components.get(new Address(n.id(),n.outputPort()));
             int index = gates.size(); gates.add(new Gate(n,inputs,output));
             for (int input : inputs) dependents.computeIfAbsent(input,k -> new ArrayList<>()).add(index);
         }
         for (AntlineNode node : graph.nodes().values()) if (node.kind() == AntlineNode.Kind.ENDPOINT) {
-            int input = components.get(new Address(node.id(),0)), output = components.get(new Address(node.id(),3));
+            int input = components.get(new Address(node.id(),node.inputPort())), output = components.get(new Address(node.id(),node.outputPort()));
             statefulDependencies.computeIfAbsent(input,k -> new ArrayList<>()).add(output);
+        }
+        Map<AntlineEndpointRef.DeviceAddress,List<AntlineNode>> aliases = new HashMap<>();
+        for (AntlineNode node : graph.nodes().values()) if (node.endpoint()!=null)
+            aliases.computeIfAbsent(node.endpoint().deviceAddress(),k -> new ArrayList<>()).add(node);
+        // Independent graph anchors cannot disguise feedback through the same physical device port.
+        for (List<AntlineNode> group : aliases.values()) for (AntlineNode input : group) for (AntlineNode output : group) {
+            if (input.id().equals(output.id())) continue;
+            statefulDependencies.computeIfAbsent(components.get(new Address(input.id(),input.inputPort())),k -> new ArrayList<>())
+                    .add(components.get(new Address(output.id(),output.outputPort())));
         }
         // Reject stateful feedback as well as non-monotone combinational feedback; no tick oscillator is created accidentally.
         for (var entry : statefulDependencies.entrySet()) for (int output : entry.getValue()) {

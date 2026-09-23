@@ -28,9 +28,10 @@ public final class AntlineWorldRenderer
                     PortalRenderTypes.antline(texture.location(true,false)),PortalRenderTypes.antline(texture.location(false,true))));
     }
     private static Set<Vec3> connections = Set.of();
+    private static long nodeRevision = -1;
     private static long availabilityTick = -1;
     private static Mesh preview;
-    public static void clear() { MESHES.clear(); AVAILABLE.clear(); connections = Set.of(); preview = null; availabilityTick = -1; }
+    public static void clear() { MESHES.clear(); AVAILABLE.clear(); connections = Set.of(); preview = null; availabilityTick = -1; nodeRevision = -1; }
     @SubscribeEvent public static void render(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         Minecraft mc = Minecraft.getInstance(); if (mc.level == null) return;
@@ -44,7 +45,12 @@ public final class AntlineWorldRenderer
                 topologyChanged = true;
             }
         }
-        if (topologyChanged) connections = AntlineMeshBuilder.connectionPoints(MESHES.values().stream().map(Mesh::path).toList());
+        if (topologyChanged || nodeRevision != ClientAntlineGraphCache.revision) {
+            Set<Vec3> points = new HashSet<>(AntlineMeshBuilder.connectionPoints(MESHES.values().stream().map(Mesh::path).toList()));
+            ClientAntlineGraphCache.NODES.values().stream().filter(n -> n.kind()!=AntlineNode.Kind.JUNCTION)
+                    .forEach(n -> points.add(n.point().position()));
+            connections = Set.copyOf(points); nodeRevision = ClientAntlineGraphCache.revision;
+        }
         var buffers = mc.renderBuffers().bufferSource(); PoseStack pose = event.getPoseStack(); Vec3 camera = event.getCamera().getPosition();
         pose.pushPose(); pose.translate(-camera.x,-camera.y,-camera.z);
         for (AntlineEdge edge : ClientAntlineGraphCache.EDGES.values()) {
@@ -53,7 +59,6 @@ public final class AntlineWorldRenderer
             AntlineStyle style = edge.style();
             int rgb = style.defaultColors() ? 0xffffff : (active ? style.activeColor() : style.idleColor());
             int alpha = style.alpha();
-            if (active && style.pulse()) alpha = (int)(alpha * (.8 + .2*Math.sin((tick + event.getPartialTick().getGameTimeDeltaPartialTick(false))*.18)));
             boolean fault = ClientAntlineGraphCache.FAULTS.contains(edge.id());
             if (fault) rgb = 0xff4040;
             int variant = style.defaultColors() && !fault ? active ? 1 : 0 : 2;
@@ -62,7 +67,7 @@ public final class AntlineWorldRenderer
         SurfacePath path = AntlineClientControls.preview;
         if (path != null) {
             if (preview == null || !preview.path().equals(path)) preview = new Mesh(path,AntlineMeshBuilder.build(path));
-            draw(event,preview,buffers,2,pose,AntlineClientControls.approved ? 0xdd55ff99 : 0x9955ccff,camera);
+            draw(event,preview,buffers,2,pose,0x9955ccff,camera);
         } else preview = null;
         pose.popPose(); TYPES.values().forEach(types -> types.forEach(buffers::endBatch));
     }

@@ -18,6 +18,8 @@ public class BlockEntityInit
 	public static final Supplier<BlockEntityType<AntlineBlockEntity>> ANTLINE =
 			BLOCK_ENTITIES.register("antline",
 					() -> BlockEntityType.Builder.of(AntlineBlockEntity::new, BlockInit.ANTLINE.get()).build(null));
+    public static final Supplier<BlockEntityType<AntlineSurfaceBlockEntity>> ANTLINE_SURFACE =
+            BLOCK_ENTITIES.register("antline_surface",() -> BlockEntityType.Builder.of(AntlineSurfaceBlockEntity::new,BlockInit.ANTLINE_SURFACE.get()).build(null));
 
 	public static final Supplier<BlockEntityType<AntlineOutputBlockEntity>> CHECKMARK =
 			BLOCK_ENTITIES.register("antline_checkmark",

@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:redstone_lamp", "minecraft:piston", "minecraft:sticky_piston",
+    "minecraft:dispenser", "minecraft:dropper", "minecraft:note_block",
+    "minecraft:hopper", "minecraft:tnt", "minecraft:crafter",
+    "minecraft:repeater", "minecraft:comparator", "minecraft:redstone_wire",
+    "minecraft:powered_rail", "minecraft:activator_rail", "minecraft:bell",
+    "#minecraft:doors", "#minecraft:trapdoors", "#minecraft:fence_gates"
+  ]
+}

@@ -24,18 +24,17 @@ import org.lwjgl.glfw.GLFW;
 @EventBusSubscriber(modid = ApertureInnovations.MODID, value = Dist.CLIENT)
 public final class AntlineClientControls
 {
-    public static final KeyMapping MODE = key("mode",GLFW.GLFW_KEY_M), CONFIRM = key("confirm",GLFW.GLFW_KEY_ENTER),
+    public static final KeyMapping MODE = key("mode",GLFW.GLFW_KEY_M),
             UNDO = key("undo",GLFW.GLFW_KEY_BACKSPACE), CANCEL = key("cancel",GLFW.GLFW_KEY_X),
             PORT = key("port",GLFW.GLFW_KEY_P), DELETE = key("delete",GLFW.GLFW_KEY_DELETE);
     public static SurfacePath preview;
-    public static boolean approved;
     public static int port = -1;
     private static Object world;
     private static int pendingTicks;
     private static SurfacePoint lastAim;
     private static CompoundTag lastDraft;
     private static KeyMapping key(String name, int key) { return new KeyMapping("key.aperture_innovations.antline."+name,key,"key.categories.aperture_innovations.antline"); }
-    public static void register(RegisterKeyMappingsEvent event) { for (KeyMapping key : List.of(MODE,CONFIRM,UNDO,CANCEL,PORT,DELETE)) event.register(key); }
+    public static void register(RegisterKeyMappingsEvent event) { for (KeyMapping key : List.of(MODE,UNDO,CANCEL,PORT,DELETE)) event.register(key); }
     public static ItemStack tool() {
         var player = Minecraft.getInstance().player;
         if (player == null) return ItemStack.EMPTY;
@@ -71,9 +70,9 @@ public final class AntlineClientControls
             preview = null; return;
         }
         if (MODE.consumeClick()) send(request("mode"));
-        if (PORT.consumeClick()) { port = port == 3 ? -1 : port+1; mc.player.displayClientMessage(Component.literal(port < 0 ? "Automatic port" : "Port " + port + " (gates: 0/1/2 input, 3 output; bridge: 0/2 and 1/3)"),true); }
+        if (PORT.consumeClick()) { port = port == 3 ? -1 : port+1; mc.player.displayClientMessage(
+                port < 0 ? Component.translatable("antline.aperture_innovations.port_auto") : Component.translatable("antline.aperture_innovations.port_manual",port == 3 ? "Output" : "Input "+(char)('A'+port)),true); }
         if (AntlineService.drawing(stack)) {
-            if (CONFIRM.consumeClick() && pendingTicks == 0) send(request("confirm"));
             if (UNDO.consumeClick() && pendingTicks == 0) send(request("undo"));
             if (CANCEL.consumeClick()) send(request("cancel"));
             if (mc.level.getGameTime()%4 == 0) updatePreview();
@@ -92,6 +91,7 @@ public final class AntlineClientControls
             CompoundTag t = request("click"); t.putBoolean("waypoint",mc.player.isShiftKeyDown()); t.putBoolean("independent",Screen.hasControlDown()); t.putInt("port",port); send(t);
         } else {
             if (mc.player.isShiftKeyDown()) return;
+            if (!Screen.hasControlDown() && openSurface()) { event.setCanceled(true); event.setSwingHand(false); return; }
             var pick = pick();
             if (pick != null) { event.setCanceled(true); event.setSwingHand(false); open(pick); }
         }
@@ -105,13 +105,9 @@ public final class AntlineClientControls
     private static void updatePreview() {
         Minecraft mc = Minecraft.getInstance(); CompoundTag draft = ClientAntlineGraphCache.draft;
         if (!draft.hasUUID("session")) { preview = null; lastDraft = null; return; }
-        if (draft.contains("candidate")) {
-            if (lastDraft != draft) preview = SurfacePath.load(draft.getList("candidate",Tag.TAG_COMPOUND));
-            approved = true; lastDraft = draft; return;
-        }
-        approved = false;
         if (!(mc.hitResult instanceof BlockHitResult hit) || hit.getType() == HitResult.Type.MISS) { preview = null; return; }
         SurfacePoint aim = AntlineEndpointResolver.point(mc.level,hit.getBlockPos(),hit.getDirection(),hit.getLocation());
+        if (!Screen.hasControlDown() && AntlineEndpointResolver.gridPort(mc.level,aim)==null) aim = AntlineAnchors.snap(aim,ClientAntlineGraphCache.NODES.values(),ClientAntlineGraphCache.EDGES.values());
         if (aim.equals(lastAim) && draft == lastDraft) return;
         lastAim = aim; lastDraft = draft;
         List<SurfacePoint> points = new ArrayList<>(); for (Tag tag : draft.getList("points",Tag.TAG_COMPOUND)) points.add(SurfacePoint.load((CompoundTag)tag));
@@ -124,13 +120,29 @@ public final class AntlineClientControls
         AntlineEdge edge = pick.node() ? null : ClientAntlineGraphCache.EDGES.get(pick.id());
         AntlineGraphConfiguration configuration = new AntlineGraphConfiguration(node,edge);
         long revision = ClientAntlineGraphCache.revision;
-        GraphConfigurationPreview renderer = new GraphConfigurationPreview(configuration,node,edge);
-        MultiToolScreen screen = new MultiToolScreen(Component.literal(pick.node() ? "Antline junction / ports" : "Antline path"),configuration,renderer,
-                ClientMultiToolVariants.getMultiToolVariant(item.getVariantKey(stack)),item.getHullColor(stack),item.getGlowColor(stack));
-        screen.graphApply = values -> {
+        AntlineEditorScreen screen = new AntlineEditorScreen(configuration,node,edge,null,
+                ClientMultiToolVariants.getMultiToolVariant(item.getVariantKey(stack)),item.getHullColor(stack),item.getGlowColor(stack),values -> {
             CompoundTag t = request("configure"); t.putLong("revision",revision); t.putUUID("target",pick.id()); t.putBoolean("node",pick.node());
-            t.put("properties",AntlineGraphConfiguration.encode(values)); send(t);
-        };
+            t.put("properties",values); send(t);
+        });
         mc.setScreen(screen);
+    }
+    private static boolean openSurface() {
+        Minecraft mc=Minecraft.getInstance();
+        if (!(mc.hitResult instanceof BlockHitResult hit)) return false;
+        var entity=mc.level.getBlockEntity(hit.getBlockPos());
+        AntlineSurfaceComponent component=null;
+        if (entity instanceof net.mistersecret312.aperture_innovations.block_entities.AntlineSurfaceBlockEntity holder) {
+            Vec3 eye=mc.player.getEyePosition();
+            component=holder.hit(eye,eye.add(mc.player.getLookAngle().scale(mc.player.blockInteractionRange()+.03)));
+        } else if (entity instanceof IAntlineSurfaceComponent) component=net.mistersecret312.aperture_innovations.items.AntlineSurfaceItem.legacyComponent(mc.level,hit.getBlockPos());
+        if(component==null) return false;
+        var copy=AntlineSurfaceComponent.load(component.save());
+        MultiToolItem item=(MultiToolItem)tool().getItem();
+        mc.setScreen(new AntlineEditorScreen(copy,null,null,copy,ClientMultiToolVariants.getMultiToolVariant(item.getVariantKey(tool())),item.getHullColor(tool()),item.getGlowColor(tool()),values -> {
+            CompoundTag request=request("surface_configure"); request.putLong("position",hit.getBlockPos().asLong());
+            request.putString("port",copy.port); request.put("properties",values); send(request);
+        }));
+        return true;
     }
 }

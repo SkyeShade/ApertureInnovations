@@ -5,6 +5,7 @@
   "refmap": "aperture_innovations.refmap.json",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "AntlineSignalGetterMixin",
     "CollisionMixin",
     "EntityMixin",
     "LivingEntityMixin"

@@ -3,4 +3,6 @@
 /build/
 /build/classes/java/main/
 /run/
+/run-antline-tests/
+/run-antline-review/
 /.idea/

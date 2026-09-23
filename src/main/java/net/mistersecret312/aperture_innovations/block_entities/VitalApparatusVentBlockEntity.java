@@ -49,8 +49,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-public class VitalApparatusVentBlockEntity extends MasterBlockEntity implements GeoBlockEntity, IHaveConfiguration
+public class VitalApparatusVentBlockEntity extends MasterBlockEntity implements GeoBlockEntity, IHaveConfiguration, net.mistersecret312.aperture_innovations.antline.IAntlineConnectable
 {
+	@Override public List<Port> antlinePorts() { return List.of(new Port("signal",false,true)); }
+	@Override public void acceptAntline(String port, int strength) {
+		if (level == null || level.isClientSide()) return;
+		toggleHatch(strength > 0);
+		if (strength > 0) fizzleTrackedEntity(level);
+	}
 	protected static final RawAnimation OPEN = RawAnimation.begin().thenPlayAndHold("open");
 	protected static final RawAnimation CLOSE = RawAnimation.begin().thenPlay("close");
 

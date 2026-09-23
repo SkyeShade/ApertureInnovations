@@ -3,7 +3,7 @@ import java.util.List;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.CompoundTag;
 
-/** Consecutive faces share an exact boundary point; bends are geometry, not junctions. */
+/** Ordered surface samples. Centered samples straddle a crease; legacy samples may lie on it. */
 public record SurfacePath(List<SurfacePoint> points)
 {
     public static final int MAX_POINTS = 1024;

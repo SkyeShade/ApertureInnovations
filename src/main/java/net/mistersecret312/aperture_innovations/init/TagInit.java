@@ -11,6 +11,8 @@ public class TagInit
 {
 	public class Blocks
 	{
+		public static final TagKey<Block> ANTLINE_RECEIVERS = TagKey.create(
+				BuiltInRegistries.BLOCK.key(), ResourceLocation.fromNamespaceAndPath(ApertureInnovations.MODID, "antline_receivers"));
 		public static final TagKey<Block> SHOOT_THROUGH = TagKey.create(
 				BuiltInRegistries.BLOCK.key(), ResourceLocation.fromNamespaceAndPath(ApertureInnovations.MODID, "shoot_through"));
 		public static final TagKey<Block> IMPORTALABLE = TagKey.create(

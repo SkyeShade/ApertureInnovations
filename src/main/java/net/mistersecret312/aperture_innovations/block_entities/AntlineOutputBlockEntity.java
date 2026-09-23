@@ -11,8 +11,9 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.mistersecret312.aperture_innovations.antline.AntlineEndpointState;
-import net.mistersecret312.aperture_innovations.antline.AntlineGraphConfiguration;
+import net.mistersecret312.aperture_innovations.antline.AntlineConfigurationProperties;
 import net.mistersecret312.aperture_innovations.antline.IAntlineConnectable;
+import net.mistersecret312.aperture_innovations.antline.IAntlineSurfaceComponent;
 import net.mistersecret312.aperture_innovations.blocks.AntlineOutputBlock;
 import net.mistersecret312.aperture_innovations.init.BlockEntityInit;
 import net.mistersecret312.aperture_innovations.network.ClientboundAntlineOutputUpdatePacket;
@@ -23,8 +24,10 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
 
-public class AntlineOutputBlockEntity extends BlockEntity implements IAntlineConnectable, IHaveConfiguration
+public class AntlineOutputBlockEntity extends BlockEntity implements IAntlineSurfaceComponent, IHaveConfiguration
 {
+	@Override public int gridU() { return AntlineOutputBlock.gridCoordinate(getBlockState().getValue(AntlineOutputBlock.GRID_U)); }
+	@Override public int gridV() { return AntlineOutputBlock.gridCoordinate(getBlockState().getValue(AntlineOutputBlock.GRID_V)); }
 	public boolean toggleMode, latched, previousInput;
 	public boolean defaultColors = true;
 
@@ -44,10 +47,10 @@ public class AntlineOutputBlockEntity extends BlockEntity implements IAntlineCon
 	@Override public int sampleAntline(String port) { return signal; }
 	@Override public List<ConfigurationProperty<?>> getConfigurationProperties(RegistryAccess access) {
 		return List.of(
-			AntlineGraphConfiguration.toggle("default_colors",v -> defaultColors=v,() -> defaultColors),
-			AntlineGraphConfiguration.toggle("toggle_mode",v -> toggleMode=v,() -> toggleMode),
-			AntlineGraphConfiguration.color("idle_color",v -> color=v,() -> color),
-			AntlineGraphConfiguration.color("active_color",v -> activeColor=v,() -> activeColor));
+			AntlineConfigurationProperties.toggle("default_colors",v -> defaultColors=v,() -> defaultColors),
+			AntlineConfigurationProperties.toggle("toggle_mode",v -> toggleMode=v,() -> toggleMode),
+			AntlineConfigurationProperties.color("idle_color",v -> color=v,() -> color),
+			AntlineConfigurationProperties.color("active_color",v -> activeColor=v,() -> activeColor));
 	}
 	public int color = -1;
 	public int activeColor = -1;

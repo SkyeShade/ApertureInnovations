@@ -57,7 +57,7 @@ class AntlineMeshBuilderTest
             SurfacePoint end=p(side.support(),side.face(),8,side.v()==0 ? 4 : 12);
             List<Dot> mesh=dots(new SurfacePath(List.of(top(12,8),border,side,end)));
             Dot top=mesh.get(1), wall=mesh.get(2);
-            assertEquals(Texture.CONNECTION,top.texture()); assertEquals(Texture.CONNECTION,wall.texture());
+            assertEquals(Texture.RELAY,top.texture()); assertEquals(Texture.RELAY,wall.texture());
             Set<Vec3> shared=positions(top); shared.retainAll(positions(wall)); assertEquals(2,shared.size());
             for (Vec3 vertex : shared) { assertEquals(1,vertex.x,1e-9); assertEquals(1,vertex.y,1e-9); }
             assertEquals(.5,vertices(wall).stream().mapToDouble(Vertex::v).max().orElseThrow()

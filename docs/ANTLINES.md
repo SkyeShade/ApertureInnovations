@@ -1,140 +1,85 @@
 # Surface Antlines
 
-New Antlines are saved graph geometry attached to block faces. They place no blocks or block entities. Floors, walls, ceilings, coplanar bends, inner corners and outer corners use the same routing and rendering system.
+Paths are saved graph geometry on exposed block faces. They occupy no blocks. Checkmarks and timers are independent grid components sharing thin holder blocks.
 
-## MultiTool controls
-
-Default bindings can be changed in Minecraft's Controls menu under **Antline MultiTool**.
+## Controls
 
 | Control | Action |
 | --- | --- |
-| M | Switch Configure / Draw Antline |
-| Right-click in Draw mode | Select start, then request a destination |
-| Shift-right-click while drawing | Add an ordered waypoint |
-| Enter | Commit the server-approved green preview |
-| Backspace | Remove destination, then last waypoint, then start |
-| X | Cancel the whole draft |
-| P | Cycle automatic port, then ports 0–3 |
-| Ctrl-right-click | Create an independent node at the selected location |
-| Right-click in Configure mode | Configure the picked graph node or edge |
-| Shift-right-click in Configure mode | Configure the physical block/device underneath |
+| M | Switch Configure / Draw |
+| Right-click in Draw mode | Select start; the next right-click immediately places the route |
+| Shift-right-click while drawing | Add a waypoint |
+| Backspace | Remove the last waypoint, or cancel the starting point |
+| X | Cancel the draft |
+| P | Select automatic wiring, Input A/B/C, or Output |
+| Ctrl-right-click while drawing | Create an independent anchor instead of joining a wire |
+| Right-click in Configure mode | Open the component, junction, or path editor |
+| Ctrl-right-click in Configure mode | Edit the graph anchor underneath a surface component |
+| Shift-right-click in Configure mode | Use the existing underlying device editor |
 | Delete in Configure mode | Delete the picked edge; aim between nodes |
+| Place checkmark/timer item | Snap a component to a free 2×2 quadrant |
+| Left-click a surface component | Remove only that component and its own connections |
+| Empty-hand right-click timer | Add five ticks; crouch to subtract five |
 
-Blue previews are speculative. Green previews are approved candidates; nothing is persisted until Enter is pressed. Switching away from the tool, changing dimension, disconnecting, opening a screen or letting the session expire cancels the draft. Edits by another player invalidate a pending candidate. Drafts expire after one minute without a placement action.
+The blue preview is speculative. Finishing validates reach, route, revision, endpoints, and ports on the server, then commits immediately. There is no green confirmation stage or Enter binding. Switching tools/worlds, opening a screen, disconnecting, or inactivity cancels the draft. Concurrent graph edits reject stale drafts.
 
-Starting or ending on an existing edge deliberately splits it into an electrical junction **at commit time**. Merely crossing an edge while routing does not connect it. Ctrl-click prevents that automatic junction. Nodes are preferred over edges during configuration picking. With overlapping independent nodes, configuration currently picks the first closest node; prefer an explicit crossover when both lanes need convenient configuration access.
+Starting or ending on a wire splits it into a junction at commit time. Merely crossing a wire does not connect it. Simple face wraps remain continuous lines without junction markers; real branches retain markers.
 
-## Ports and signals
+## Editor
 
-| Node | Port behavior |
-| --- | --- |
-| Passive junction | All four ports share one conductive group |
-| Crossover | 0 ↔ 2 and 1 ↔ 3 are independent groups |
-| AND / OR / XOR / threshold | 0, 1, 2 are inputs; 3 is the output |
-| Device endpoint | 0 is device input; 3 is device output |
+The editor extends the same `MultiToolScreen` used by Large Button. It reuses its panel/header textures, nine-slice button skin and navigation, with paged Antline settings and an interactive preview. It uses actual relay, connection, checkmark and timer textures. Select a connection row, then a semantic input/output role to reassign it. Hover highlights a port and its corresponding connections; selection marks the chosen wire and role. Counts distinguish free and connected roles. Automatic/manual assignment is persisted and shown on hover. Passive junctions and crossover lanes expose conductive groups instead of internal numbers.
 
-Automatic selection uses output port 3 when starting at a gate/device, and input port 0 at the destination. Use P to wire additional gate inputs or a different crossover lane. To build a gate, finish a wire at the intended gate location, configure that junction, then start the outgoing wire there.
+Settings use paged, bounded controls. Apply commits the detached edit; Cancel/Escape discards it. Preview switches between steady idle and active states. There is no pulsing setting.
 
-Signal strength is 0–15. Passive components take the maximum source strength with no delay per segment. AND takes the minimum of its wired inputs, OR the maximum, XOR passes the maximum when an odd number of inputs are active, and threshold emits 15 when its maximum input reaches the threshold. Inversion produces `15 - result`. An unavailable wire remains a wired, unpowered gate input.
+## Ports and redstone
 
-The server settles combinational logic before delivering device inputs. Passive loops are collapsed. Positive feedback uses a least fixed point recomputed when inputs change. Cycles involving inversion, XOR or a device's input-to-output relationship are electrically faulted; affected paths render red and carry zero. Timers/checkmarks are sampled and transitioned at the device boundary, so chaining stateful devices can introduce device-level tick delays.
+Automatic selection follows endpoint capabilities and picks the next free gate input. Sink-first drawing works. Gate inputs remain independent. The existing three-input capacity is retained: two wired XOR inputs give 00=0, 01=1, 10=1, 11=0; an optional third input keeps parity behavior.
 
-Channels are independent of color. Both endpoint nodes and their connecting edge must use the same channel. Changing colors never joins networks. Disable **Use original texture colors** to use custom colors. The channel field accepts resource names such as `aperture_innovations:door_a`. Hover number/text fields for their setting names.
+Passive groups propagate without distance attenuation or delay per segment. Vanilla contacts are digital: positive power becomes strength 15. Threshold/inversion semantics and the legacy timer analog configuration remain readable; transport and native outputs normalize positive values to 15. Matching channels determine conduction independently of appearance.
 
-## Devices
+Vanilla I/O is explicitly configured using **Redstone I/O** on a graph node or surface component:
+- **None** (new-component default): no vanilla input or output.
+- **Redstone Input**: samples the backing block and the emitter on that face, injecting digital power.
+- **Redstone Output**: exposes strength 15 on the configured receiving face while powered.
 
-- Checkmarks support momentary analog output and a toggle that flips once per settled rising edge. Toggle state and previous input survive reloads.
-- Timers default to a timed strength-15 output. Duration is measured in ticks (20 ticks = one second); a running timer retains its captured duration. Retrigger either restarts on a new rising edge or ignores rising edges while running. Holding an input high does not restart an expired timer. Legacy fading analog output remains configurable and is selected when loading old timer data.
-- Checkmarks and timers emit vanilla weak power and retain their direct-power behavior. Their existing textures and block entity renderers remain in use. Countdown visuals derive from synchronized start/deadline state.
-- Large buttons and pedestal buttons provide source adapters. Vital Apparatus Vents expose a sink adapter. Multiblock addresses resolve to loaded master blocks.
-- Vanilla redstone sources, including floor/wall/ceiling levers and buttons, can be sampled. Thin sources are addressed at their supporting surface.
+Ordinary segments never exchange redstone, even across powered blocks, lamps or pistons. To add an I/O position midway along a route, start/finish a connection there to make a junction, then configure that junction. Named device ports still carry Antline signals independently of vanilla I/O. Large Buttons and Button Pedestals expose an automatic, source-only `signal` port using their existing native output. Attachment cells lie beneath their actual base on the mounting face, including Large Button dummy sections; clicking either master or dummy resolves the same logical source. No redstone-role setup is needed for these button outputs. No combined input/output mode is provided.
 
-Completely block-free output into arbitrary vanilla blocks is **not implemented**. Use a physical checkmark/timer or a supported mod adapter. No global redstone-query mixin was added.
+Input sampling excludes virtual Antline output and verifies external drivers behind stored dust/diode power, preventing self-latching. Native emitters retain their directional strong-power rules, preventing a mounted torch from being driven back through its attachment. Vanilla owns consumer states and scheduling; Antlines do not manually set lamp/piston/repeater states. Reentrant updates are queued and bounded. Passive loops are collapsed; invalid stateful/non-monotone graph cycles fail closed.
 
-## Persistence, availability and compatibility
+## Surface components and modes
 
-`AntlineData` retains the old SavedData file and legacy records. Its versioned graph section stores a separate graph UUID per dimension, stable node/edge IDs, integer sixteenth-block surface points, ports, channels, style, endpoint addresses and gate settings. Runtime indices, compiled components, live adapters, signal values, drafts and meshes are rebuilt.
+A face has 4×4 Antline cells. A checkmark or timer occupies a 2×2 footprint with cell origin 0, 1, or 2 on either axis (all nine positions). Visual centers are 4, 8, or 12 sixteenths. Up to four components of either kind, including mixtures, share one holder. Occupied-cell overlap is rejected. Each has its own named port, orientation, hitbox, colors, configuration, I/O role, input history and output. Only components configured as inputs sample vanilla power; components on the same backing block necessarily share that block's native input.
 
-The current router snaps to quarter-block positions (including face boundaries), accepts eight waypoints, caps route cost at 64 blocks and expands at most 24,000 states. Preview routing has a smaller 5,000-state budget. It follows exposed full supporting faces; arbitrary slopes and detailed non-cubic surface contours are outside this implementation.
+| Mode | Components | Behavior |
+| --- | --- | --- |
+| Countdown | Timer | Rising input starts the captured duration. Output stays on until its deadline. Retrigger optionally restarts on another rising edge. Holding input does not repeatedly restart an expired timer. |
+| Follow input | Both | Output follows the settled input. |
+| Toggle on trigger | Both | Each rising edge flips a saved latch. Holding input does not flip it again. |
 
-Graph geometry never blocks normal placement. If support is removed, a solid block covers a face, or a required chunk unloads, the affected edge stops conducting without being deleted. Exposed portions remain renderable. Neither simulation nor routing deliberately loads referenced chunks.
+Duration uses ticks (20 per second). Countdown animation and ticking/expiration sounds remain; these are distinct from the removed Antline pulse effect. Follow/toggle timers use the shared checkmark symbol. Colorful Gel edits only the aimed component; crouch edits its active color.
 
-Synchronization uses nearby chunk indices, capped at an eight-chunk radius and the server view distance. Initial records and topology changes are sent as per-edge snapshots/upserts/removals; signals are separate bounded batches. This is spatial subscription rather than an exact mirror of Minecraft's per-player chunk-watch list. Clients clear presentation and request a fresh snapshot on world changes. Global dimension revisions conservatively reject conflicting edits, even when another edit was far away.
+## Grid, chunks, and compatibility
 
-Legacy physical Antline registrations, block entities, SavedData readers, replacement `fakeState` data, packets and renderers remain available for existing worlds. The legacy item is hidden from the creative tab and cannot place new physical paths. **Automatic legacy conversion is intentionally deferred**: old SavedData alone cannot prove geometry or safe replacement state across unloaded chunks. No legacy block is destroyed or restored by this implementation. The legacy link-list reader was corrected to read the saved links rather than block members.
+The grid has quarter-block pitch and eighth-block inset: face coordinates 2, 6, 10, 14 in sixteenths. Block edges lie halfway between neighboring dots. Rendering, placement, hitboxes, and routing share coordinates on all six faces. Texture tops follow each component's up direction.
+
+Graph schema remains 1. Existing graph coordinates, IDs, channels, ports, endpoint addresses, and deferred disconnects are retained. Old pulse keys are ignored and omitted when saved. Old explicitly wired endpoints infer one-way Input/Output from their saved port usage; ambiguous bidirectional endpoints default to None and need configuration. No ordinary geometry acquires an I/O role during migration.
+
+Existing standalone checkmark/timer blocks remain readable. Adding another component to their holder or applying the surface editor migrates that holder only. Migration preserves the named `signal` address, colors, timer deadline, latch, and input state. Centered legacy components keep their physical center. Previous large holder entries keep their visual footprint; older compact entries stay compact to avoid overlap or moving saved components.
+
+Surface components now save one `footprint` (origin `SurfacePoint` plus cell width) and orientation, with `footprint_version=2`. Bounds, visual center, occupied cells, and connection port are derived from it. All four occupied grid dots attach to the same logical Trigger / Output port. Each wire retains its selected dot; rotation does not move those cells, and movement preserves the wire’s cell offset within the footprint. Legacy off-grid attachments snap to the nearest occupied dot; connections never use the physical center. Loaded legacy endpoint geometry is repaired to that dot while preserving connection IDs, named ports, settings, and the interior route. Unloaded endpoints wait for their chunk. There is no bulk world scan. New components have stable UUID port names.
+
+The first surface-editor page edits the grid column, row, and orientation. Server validation rejects overlap before changing the component or its wires. Movement is within the supporting face; moving to another block uses remove/re-place.
+
+Holder entries use `surface_components` in chunk block-entity NBT. Unloaded edges fail closed without being deleted. Antline queries do not intentionally load chunks. Deferred disconnects clear the appropriate named input after reload. Legacy physical path registrations/readers remain available. Downgrading after creating or migrating holders is unsupported.
+
+Routing allows eight waypoints and a 64-block route cost, on exposed full faces and supported device surfaces. Arbitrary slopes remain outside scope. Chunk-based subscriptions and server-authoritative actions remain in place.
 
 ## Validation
 
-`gradlew.bat build` runs the focused JUnit suite through ModDevGradle's NeoForge unit-test environment, which also loads the mod and catches registration failures. The setup follows [ModDevGradle's JUnit support](https://github.com/neoforged/ModDevGradle#unit-testing-with-junit).
+Run `gradlew.bat build runGameTestServer -PantlineGameTests --offline` for unit and server tests.
 
-Automated coverage includes graph round-trips, IDs/dimensions, port rejection, passive loops, source removal, maximum aggregation, isolated crossover lanes, gate truth tables, feedback faults, unavailable inputs, explicit edge splitting, draft undo without persistent mutation, six face orientations, corners, waypoints, routing bounds, endpoint transitions, packet codecs and client-cache revisions/resets.
+Run `gradlew.bat runClient -PantlineClientReview --offline` for the isolated real-client review. It creates a world in `run-antline-review`, opens editors, sends visual connection edits through the server, places/cancels routes, and captures screenshots before closing. Test/review fixtures are excluded from production jars.
 
-Still requires manual in-game validation:
+For the focused grid review, add `-PantlineGridReview` to the client command. It exercises actual item placement, connected port starts, movement/rotation, selection, and occupied-cell previews.
 
-1. Draw floor → wall → ceiling routes, both corner types, and a waypoint detour. Verify preview alignment, alpha, active pulsing and textures with Sodium/Iris enabled.
-2. Connect a vanilla lever or mod button to checkmark/timer endpoints. Exercise toggle, timer expiration/retrigger, redstone dust and comparators.
-3. Configure a gate and a crossover with explicit ports; cross unrelated paths without joining them.
-4. Place and remove blocks through paths, unload/reload chunks, save/reload the world and move between dimensions.
-5. Use two clients to confirm snapshot visibility, conflicting edits and cancellation behavior.
-6. Open an old save containing physical Antlines and fake replacement states; verify retained legacy visuals/behavior.
-
-No interactive Minecraft client session or multiplayer playtest was performed during implementation.
-
-## Implementation file inventory
-
-Created files:
-
-- `docs/ANTLINES.md`
-- `src/main/java/net/mistersecret312/aperture_innovations/antline/AntlineEndpointResolver.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/antline/AntlineEndpointState.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/antline/AntlineGraphConfiguration.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/antline/AntlinePlacementSession.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/antline/AntlineRuntime.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/antline/AntlineService.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/antline/AntlineSignalEngine.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/antline/IAntlineConnectable.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/antline/SurfacePathfinder.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/blocks/AntlineEndpointShapes.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/client/antline/AntlineClientControls.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/client/antline/AntlineMeshBuilder.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/client/antline/AntlineWorldRenderer.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/client/antline/ClientAntlineGraphCache.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/client/antline/GraphConfigurationPreview.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/data/antline/graph/AntlineEdge.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/data/antline/graph/AntlineEndpointRef.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/data/antline/graph/AntlineGraph.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/data/antline/graph/AntlineNode.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/data/antline/graph/AntlineStyle.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/data/antline/graph/SurfacePath.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/data/antline/graph/SurfacePoint.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/network/ClientboundAntlineGraphPacket.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/network/ServerboundAntlineActionPacket.java`
-- `src/test/java/net/mistersecret312/aperture_innovations/antline/AntlineEndpointStateTest.java`
-- `src/test/java/net/mistersecret312/aperture_innovations/antline/AntlineGraphTest.java`
-- `src/test/java/net/mistersecret312/aperture_innovations/antline/AntlineSynchronizationTest.java`
-- `src/test/java/net/mistersecret312/aperture_innovations/antline/SurfacePathfinderTest.java`
-
-Modified files:
-
-- `build.gradle`
-- `src/main/java/net/mistersecret312/aperture_innovations/ApertureInnovations.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/block_entities/AntlineOutputBlockEntity.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/block_entities/AntlineTimerBlockEntity.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/blocks/AntlineBlock.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/blocks/AntlineOutputBlock.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/blocks/AntlineTimerBlock.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/client/renderer/antline/AntlineOutputRenderer.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/client/renderer/antline/AntlineTimerRenderer.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/client/screen/MultiToolScreen.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/data/AntlineData.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/data/antline/Antline.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/events/CommonEvents.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/init/DataComponentInit.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/init/ItemTabInit.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/init/MultiToolConfigTypeInit.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/init/NetworkInit.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/items/MultiToolItem.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/multitool/InteractionFactory.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/network/ClientPacketHandler.java`
-- `src/main/java/net/mistersecret312/aperture_innovations/network/ServerboundMultiToolApplyBlockEntityPacket.java`
-- `src/main/resources/assets/aperture_innovations/lang/en_us.json`
+See [connectivity polish notes](antline-connectivity-pass.md), [grid correction notes](antline-grid-pass.md) and [implementation and review notes](antline-editor-pass.md) for results and artifacts.

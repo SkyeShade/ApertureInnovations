@@ -42,7 +42,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-public class LargeButtonBlockEntity extends MasterBlockEntity implements GeoBlockEntity, IHaveConfiguration
+public class LargeButtonBlockEntity extends MasterBlockEntity implements GeoBlockEntity, IHaveConfiguration, net.mistersecret312.aperture_innovations.antline.IAntlineButtonSource
 {
 	protected static final RawAnimation PRESS = RawAnimation.begin().thenPlay("down");
 	protected static final RawAnimation UNPRESS = RawAnimation.begin().thenPlay("up");

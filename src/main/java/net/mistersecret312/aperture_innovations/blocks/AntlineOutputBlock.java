@@ -24,6 +24,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
+import net.mistersecret312.aperture_innovations.data.antline.graph.SurfacePoint;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -46,6 +48,11 @@ public class AntlineOutputBlock extends BaseEntityBlock
 	public static final DirectionProperty NORMAL = DirectionProperty.create("normal");
 	public static final DirectionProperty FACING = DirectionProperty.create("facing");
 	public static final BooleanProperty ACTIVE = BooleanProperty.create("active");
+	// Defaults retain the centers of old saved checkmarks. New placement uses the shared dot grid.
+	public static final IntegerProperty GRID_U = IntegerProperty.create("grid_u",0,4);
+	public static final IntegerProperty GRID_V = IntegerProperty.create("grid_v",0,4);
+	public static int gridCoordinate(int slot) { return slot == 0 ? 8 : slot*4-2; }
+	private static int gridSlot(int coordinate) { return coordinate == 8 ? 0 : (coordinate+2)/4; }
 
 	public AntlineOutputBlock(Properties properties)
 	{
@@ -53,7 +60,7 @@ public class AntlineOutputBlock extends BaseEntityBlock
 		this.registerDefaultState(this.defaultBlockState()
 									  .setValue(NORMAL, Direction.NORTH)
 									  .setValue(FACING, Direction.UP)
-									  .setValue(ACTIVE, false));
+									  .setValue(ACTIVE, false).setValue(GRID_U,0).setValue(GRID_V,0));
 	}
 
 	@Override
@@ -111,14 +118,6 @@ public class AntlineOutputBlock extends BaseEntityBlock
 	}
 
 	@Override
-	protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
-	{
-		boolean active = state.getValue(ACTIVE);
-		if(!active)
-			level.scheduleTick(pos, this, 1, TickPriority.VERY_HIGH);
-	}
-
-	@Override
 	public boolean canSurvive(BlockState state, LevelReader level, BlockPos pos) {
 		BlockPos blockpos = pos.relative(state.getValue(NORMAL).getOpposite());
 		BlockState blockstate = level.getBlockState(blockpos);
@@ -132,20 +131,51 @@ public class AntlineOutputBlock extends BaseEntityBlock
 	@Override
 	protected BlockState rotate(BlockState state, Rotation rotation)
 	{
+		SurfacePoint point = componentPoint(state);
+		var rotated = rotatePoint(point,rotation);
 		state = state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
-		return state.setValue(NORMAL, rotation.rotate(state.getValue(NORMAL)));
+		return state.setValue(NORMAL, rotated.face()).setValue(GRID_U,gridSlot(rotated.u())).setValue(GRID_V,gridSlot(rotated.v()));
 	}
 
 	@Override
 	protected BlockState mirror(BlockState state, Mirror mirror)
 	{
-		return state.rotate(mirror.getRotation(state.getValue(NORMAL)));
+		SurfacePoint point = componentPoint(state);
+		var p = point.position();
+		var transformed = new net.minecraft.world.phys.Vec3(mirror == Mirror.FRONT_BACK ? 1-p.x : p.x,p.y,mirror == Mirror.LEFT_RIGHT ? 1-p.z : p.z);
+		Direction normal = mirror.mirror(point.face());
+		SurfacePoint next = coordinates(normal,transformed);
+		return state.setValue(NORMAL,normal).setValue(FACING,mirror.mirror(state.getValue(FACING))).setValue(GRID_U,gridSlot(next.u())).setValue(GRID_V,gridSlot(next.v()));
+	}
+
+	private static SurfacePoint componentPoint(BlockState state) { return new SurfacePoint(BlockPos.ZERO,state.getValue(NORMAL),gridCoordinate(state.getValue(GRID_U)),gridCoordinate(state.getValue(GRID_V))); }
+	private static SurfacePoint coordinates(Direction face, net.minecraft.world.phys.Vec3 p) {
+		return new SurfacePoint(BlockPos.ZERO,face,(int)Math.round((face.getAxis()==Direction.Axis.X ? p.z : p.x)*16),(int)Math.round((face.getAxis()==Direction.Axis.Y ? p.z : p.y)*16));
+	}
+	private static SurfacePoint rotatePoint(SurfacePoint point, Rotation rotation) {
+		var p = point.position();
+		var transformed = switch (rotation) {
+			case NONE -> p;
+			case CLOCKWISE_90 -> new net.minecraft.world.phys.Vec3(1-p.z,p.y,p.x);
+			case CLOCKWISE_180 -> new net.minecraft.world.phys.Vec3(1-p.x,p.y,1-p.z);
+			case COUNTERCLOCKWISE_90 -> new net.minecraft.world.phys.Vec3(p.z,p.y,1-p.x);
+		};
+		return coordinates(rotation.rotate(point.face()),transformed);
 	}
 
 	@Override
 	protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context)
 	{
 		Direction normal = state.getValue(NORMAL);
+
+		if (state.getValue(GRID_U) != 0 || state.getValue(GRID_V) != 0) {
+			SurfacePoint point = componentPoint(state);
+			var center = point.position().subtract(net.minecraft.world.phys.Vec3.atLowerCornerOf(normal.getNormal()).scale(.96875));
+			double x = normal.getAxis()==Direction.Axis.X ? .03125 : .125;
+			double y = normal.getAxis()==Direction.Axis.Y ? .03125 : .125;
+			double z = normal.getAxis()==Direction.Axis.Z ? .03125 : .125;
+			return net.minecraft.world.phys.shapes.Shapes.box(center.x-x,center.y-y,center.z-z,center.x+x,center.y+y,center.z+z);
+		}
 
 		return switch (normal)
 		{
@@ -168,6 +198,8 @@ public class AntlineOutputBlock extends BaseEntityBlock
 
 		state = state.setValue(NORMAL, context.getClickedFace());
 		state = state.setValue(FACING, direction);
+		SurfacePoint point = SurfacePoint.at(context.getClickedPos().relative(context.getClickedFace().getOpposite()),context.getClickedFace(),context.getClickLocation());
+		state = state.setValue(GRID_U,gridSlot(point.u())).setValue(GRID_V,gridSlot(point.v()));
 		return state;
 	}
 
@@ -194,7 +226,7 @@ public class AntlineOutputBlock extends BaseEntityBlock
 	@Override
 	protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder)
 	{
-		builder.add(NORMAL, FACING, ACTIVE);
+		builder.add(NORMAL, FACING, ACTIVE, GRID_U, GRID_V);
 		super.createBlockStateDefinition(builder);
 	}
 

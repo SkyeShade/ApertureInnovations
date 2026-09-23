@@ -99,6 +99,18 @@ neoForge {
 
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
+// Keep the world-based Antline fixtures out of shipped jars and normal client runs.
+if (providers.gradleProperty('antlineGameTests').isPresent()) {
+    sourceSets {
+        gameTest {
+            compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+            runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+        }
+    }
+    neoForge.mods."${mod_id}".sourceSet(sourceSets.gameTest)
+    neoForge.runs.gameTestServer.gameDirectory = file('run-antline-tests')
+}
+
 dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
@@ -116,6 +128,19 @@ dependencies {
             prefer project.sable_companion_version
         }
     }
+}
+
+// Opt-in real client screenshots; fixtures are never included in published artifacts.
+if (providers.gradleProperty('antlineClientReview').isPresent()) {
+    sourceSets {
+        clientReview {
+            compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+            runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+        }
+    }
+    neoForge.mods."${mod_id}".sourceSet(sourceSets.clientReview)
+    neoForge.runs.client.gameDirectory = file('run-antline-review')
+    if (providers.gradleProperty('antlineGridReview').isPresent()) neoForge.runs.client.systemProperty('aperture.antlineGridReview', 'true')
 }
 
 tasks.named('test', Test) {

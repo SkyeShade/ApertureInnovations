@@ -81,7 +81,7 @@ public class AntlineTimerBlock extends BaseEntityBlock
 	protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
 											  Player player, InteractionHand hand, BlockHitResult hitResult)
 	{
-		if (stack.getItem() instanceof MultiToolItem)
+		if (stack.getItem() instanceof MultiToolItem || stack.getItem() instanceof net.mistersecret312.aperture_innovations.items.AntlineSurfaceItem)
 			return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
 		if(stack.is(ItemInit.COLORFUL_GEL))
 		{
@@ -134,14 +134,6 @@ public class AntlineTimerBlock extends BaseEntityBlock
 		}
 
 		return super.updateShape(state, direction, neighborState, level, pos, neighborPos);
-	}
-
-	@Override
-	protected void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random)
-	{
-		boolean active = state.getValue(ACTIVE);
-		if(!active)
-			level.scheduleTick(pos, this, 1, TickPriority.VERY_HIGH);
 	}
 
 	@Override

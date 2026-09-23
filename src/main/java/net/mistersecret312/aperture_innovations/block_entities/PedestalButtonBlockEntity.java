@@ -33,7 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-public class PedestalButtonBlockEntity extends MasterBlockEntity implements GeoBlockEntity, IHaveConfiguration
+public class PedestalButtonBlockEntity extends MasterBlockEntity implements GeoBlockEntity, IHaveConfiguration, net.mistersecret312.aperture_innovations.antline.IAntlineButtonSource
 {
 	protected static final RawAnimation PRESS = RawAnimation.begin().thenPlay("press");
 	private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);

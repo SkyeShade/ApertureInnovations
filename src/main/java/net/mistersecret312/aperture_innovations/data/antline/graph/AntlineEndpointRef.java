@@ -7,6 +7,9 @@ import net.minecraft.resources.ResourceLocation;
 /** A stable device address; never retains a live block entity. */
 public record AntlineEndpointRef(ResourceLocation dimension, BlockPos position, Direction face, String port)
 {
+    /** One named device port can be reached from several surface faces. */
+    public record DeviceAddress(ResourceLocation dimension, BlockPos position, String port) {}
+    public DeviceAddress deviceAddress() { return new DeviceAddress(dimension,position,port); }
     public AntlineEndpointRef { position = position.immutable(); }
     public CompoundTag save() {
         CompoundTag t = new CompoundTag(); t.putString("dimension", dimension.toString()); t.putLong("pos", position.asLong());

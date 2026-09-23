@@ -27,14 +27,18 @@ public final class AntlineMeshBuilder
     /** Visual incidence only: independent crossing lanes do not acquire electrical connections. */
     public static Set<Vec3> connectionPoints(Collection<SurfacePath> paths) {
         Map<Vec3,Set<Vec3>> directions = new HashMap<>();
+        Map<Vec3,Set<net.minecraft.core.Direction>> faces = new HashMap<>();
         Set<Vec3> connections = new HashSet<>();
+        Set<Vec3> wraps = new HashSet<>();
         for (SurfacePath path : paths) {
             List<SurfacePoint> points = path.points();
             for (int i = 1; i < points.size(); i++) {
                 SurfacePoint from = points.get(i-1), to = points.get(i);
                 Vec3 a = from.position(), b = to.position();
+                faces.computeIfAbsent(a,k -> new HashSet<>()).add(from.face());
+                faces.computeIfAbsent(b,k -> new HashSet<>()).add(to.face());
+                if (from.face() != to.face()) { wraps.add(a); wraps.add(b); }
                 if (a.equals(b)) {
-                    if (from.face() != to.face()) connections.add(a);
                     continue;
                 }
                 directions.computeIfAbsent(a,k -> new HashSet<>()).add(b.subtract(a).normalize());
@@ -48,20 +52,24 @@ public final class AntlineMeshBuilder
                 if (first > 0 && last+1 < points.size()) {
                     Vec3 before = points.get(first-1).position().subtract(point).normalize();
                     Vec3 after = points.get(last+1).position().subtract(point).normalize();
-                    if (before.dot(after) > -.999999) connections.add(point);
+                    boolean wrap = points.get(first).face() != points.get(last).face()
+                            || points.get(first-1).face() != points.get(last+1).face();
+                    if (!wrap && before.dot(after) > -.999999) connections.add(point);
                 }
                 first = last+1;
             }
         }
         directions.forEach((point,rays) -> {
             if (rays.size() > 2) connections.add(point);
-            else if (rays.size() == 2) {
+            else if (rays.size() == 2 && faces.getOrDefault(point,Set.of()).size() == 1
+                    && !wraps.contains(point)) {
                 Iterator<Vec3> iterator = rays.iterator();
                 if (iterator.next().dot(iterator.next()) > -.999999) connections.add(point);
             }
         });
         return Set.copyOf(connections);
     }
+
 
     public static List<Batch> build(SurfacePath path) {
         Map<Long,List<Dot>> chunks = new LinkedHashMap<>();

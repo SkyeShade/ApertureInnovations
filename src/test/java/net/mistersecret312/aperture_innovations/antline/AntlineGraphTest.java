@@ -22,7 +22,7 @@ class AntlineGraphTest
     @Test void roundTripPreservesIdsPortsDimensionsAndExplicitWhite() {
         AntlineGraph g = graph(); AntlineNode a = node(0,AntlineNode.Kind.CROSSOVER), b = node(1,AntlineNode.Kind.JUNCTION);
         AntlineEdge e = wire(g,a,2,b,0);
-        g.replaceEdge(new AntlineEdge(e.id(),e.from(),e.fromPort(),e.to(),e.toPort(),CHANNEL,e.path(),new AntlineStyle(-1,-1,128,false,true)));
+        g.replaceEdge(new AntlineEdge(e.id(),e.from(),e.fromPort(),e.to(),e.toPort(),CHANNEL,e.path(),new AntlineStyle(-1,-1,128,false)));
         AntlineGraph copy = AntlineGraph.load(g.save());
         assertEquals(g.save(),copy.save()); assertEquals(g.id(),copy.id()); assertEquals(g.revision(),copy.revision());
         assertFalse(copy.edges().get(e.id()).style().defaultColors());
@@ -89,8 +89,10 @@ class AntlineGraphTest
         AntlineGraph g=graph(); AntlineNode a=node(0,AntlineNode.Kind.ENDPOINT), b=node(1,AntlineNode.Kind.JUNCTION);
         assertThrows(IllegalArgumentException.class,() -> wire(g,a,1,b,0));
         AntlinePlacementSession session = new AntlinePlacementSession(g.revision(),a,3,0);
-        session.points.add(point(2)); session.undo(); session.destination=b; session.candidate=new SurfacePath(List.of(a.point(),b.point())); session.undo();
-        assertNull(session.candidate); assertEquals(0,g.revision()); assertTrue(g.edges().isEmpty());
+        session.points.add(point(2)); session.undo();
+        assertEquals(List.of(a.point()),session.points);
+        assertFalse(session.savePreview().contains("candidate"));
+        assertEquals(0,g.revision()); assertTrue(g.edges().isEmpty());
     }
     @Test void malformedConfigurationIsRejectedBeforeGraphMutation() {
         AntlineNode node=node(0,AntlineNode.Kind.JUNCTION);

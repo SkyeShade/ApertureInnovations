@@ -40,7 +40,7 @@ class SurfacePathfinderTest
     @Test void ceilingAndAllFaceCoordinatesRoundTrip() {
         for (Direction face : Direction.values()) {
             SurfacePoint a=p(BlockPos.ZERO,face,4,8), b=p(BlockPos.ZERO,face,12,8);
-            assertEquals(a,SurfacePoint.at(a.support(),face,a.position())); assertEquals(a,SurfacePoint.load(a.save()));
+            assertEquals(a,SurfacePoint.legacyAt(a.support(),face,a.position())); assertEquals(a,SurfacePoint.load(a.save()));
             continuous(route(List.of(a,b),q -> q.support().equals(BlockPos.ZERO) && q.face()==face));
         }
     }
