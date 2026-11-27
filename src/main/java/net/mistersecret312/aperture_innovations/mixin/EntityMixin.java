@@ -3,6 +3,7 @@ package net.mistersecret312.aperture_innovations.mixin;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.mojang.datafixers.util.Pair;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -13,13 +14,12 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import net.mistersecret312.aperture_innovations.capabilities.ApertureCapability;
-import net.mistersecret312.aperture_innovations.data.portal.Portal;
 import net.mistersecret312.aperture_innovations.data.portal.PortalLink;
 import net.mistersecret312.aperture_innovations.entities.CubeEntity;
 import net.mistersecret312.aperture_innovations.init.AttachmentTypeInit;
 import net.mistersecret312.aperture_innovations.init.EntityInit;
 import net.mistersecret312.aperture_innovations.init.ItemInit;
-import net.mistersecret312.aperture_innovations.utilities.CoordUtil;
+import net.mistersecret312.aperture_innovations.utilities.LaunchUtil;
 import net.mistersecret312.aperture_innovations.utilities.PortalUtilities;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -40,6 +40,9 @@ public abstract class EntityMixin
 
 	@Unique
 	public boolean isHandlingPortalMove = false;
+
+	@Unique
+	private Vec3 lastClientMovement = null;
 
 	@Inject(method = "isInWall", at = @At("HEAD"), cancellable = true)
 	public void noSuffocation(CallbackInfoReturnable<Boolean> cir)
@@ -85,6 +88,9 @@ public abstract class EntityMixin
 		if (isHandlingPortalMove)
 			return;
 
+		if (type == MoverType.PLAYER)
+			lastClientMovement = movement;
+
 		ServerLevel serverLevel = (ServerLevel) entity.level();
 		ApertureCapability aperture = entity.getData(AttachmentTypeInit.APERTURE);
 		if (aperture == null)
@@ -124,6 +130,12 @@ public abstract class EntityMixin
 
 		if (closestLink != null)
 		{
+			// The server simulates players on its own and can run a tick ahead of or behind the client, so its idea of
+			// their speed is unreliable. Take the step the client will really take next, from the last one it reported.
+			Vec3 entryVelocity = movement;
+			if (entity instanceof ServerPlayer && type == MoverType.SELF && lastClientMovement != null)
+				entryVelocity = new Vec3(movement.x(), LaunchUtil.nextStep(entity, lastClientMovement.y()), movement.z());
+
 			isHandlingPortalMove = true;
 			try
 			{
@@ -131,19 +143,14 @@ public abstract class EntityMixin
 				if (firstPartMovement.lengthSqr() > 0)
 					entity.move(type, firstPartMovement);
 
-				if (closestLink.executeSubTickTeleport(entity, serverLevel, isPrimaryPortal, earliestT, movement, type))
+				if (closestLink.executeSubTickTeleport(entity, serverLevel, isPrimaryPortal, earliestT, movement, entryVelocity, type))
 				{
 					double remainingT = 1.0 - earliestT;
 					if (remainingT > 0)
 					{
-						Portal entryPortal = isPrimaryPortal ? closestLink.getPrimaryPortal() : closestLink.getSecondaryPortal();
-						Portal exitPortal = isPrimaryPortal ? closestLink.getSecondaryPortal() : closestLink.getPrimaryPortal();
-
-						Vec3 remainingWorld = movement.scale(remainingT);
-						Vec3 remainingRelative = CoordUtil.toPortalCoords(entryPortal, remainingWorld);
-						Vec3 exitRemainingMovement = CoordUtil.fromPortalCoords(exitPortal, remainingRelative, true);
-
-						entity.move(type, exitRemainingMovement);
+						// Finish the tick at the speed the entity left the portal with, which can differ from the speed it
+						// went in with (see LaunchUtil)
+						entity.move(type, entity.getDeltaMovement().scale(remainingT));
 					}
 					ci.cancel();
 				}

@@ -44,6 +44,7 @@ import net.mistersecret312.aperture_innovations.network.ClientboundPortalSoundsP
 import net.mistersecret312.aperture_innovations.network.ClientboundPortalTransitPacket;
 import net.mistersecret312.aperture_innovations.network.ClientboundTeleportMomentumPacket;
 import net.mistersecret312.aperture_innovations.utilities.CoordUtil;
+import net.mistersecret312.aperture_innovations.utilities.LaunchUtil;
 import net.mistersecret312.aperture_innovations.utilities.PortalUtilities;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -686,7 +687,7 @@ public class PortalLink
 		return -1.0;
 	}
 
-	public boolean executeSubTickTeleport(Entity entity, ServerLevel level, boolean isPrimary, double intersectionT, Vec3 movement, MoverType moverType)
+	public boolean executeSubTickTeleport(Entity entity, ServerLevel level, boolean isPrimary, double intersectionT, Vec3 movement, Vec3 entryVelocity, MoverType moverType)
 	{
 		Portal portal = isPrimary ? primaryPortal : secondaryPortal;
 		Portal otherPortal = isPrimary ? secondaryPortal : primaryPortal;
@@ -711,6 +712,15 @@ public class PortalLink
 		Vec3 relativeLookAngle = CoordUtil.toPortalCoords(portal, lookAngle);
 
 		Vec3 destinationVelocity = CoordUtil.fromPortalCoords(otherPortal, relativeVelocity, true);
+		// Falling into a floor portal and coming out moving up: launch back to the height the fall started from,
+		// since air drag would otherwise make every pass lower than the last
+		if (portal.getDirection() == Direction.UP && entryVelocity.y() < 0 && destinationVelocity.y() > 0)
+		{
+			double launchSpeed = LaunchUtil.launchSpeed(entity, intersectionT * -movement.y(), -entryVelocity.y(),
+					entity instanceof ServerPlayer ? 1 : 1 - intersectionT);
+			if (!Double.isNaN(launchSpeed))
+				destinationVelocity = new Vec3(destinationVelocity.x(), launchSpeed, destinationVelocity.z());
+		}
 		Vec3 destinationLookAngle = CoordUtil.fromPortalCoords(otherPortal, relativeLookAngle, true);
 		Vec3 destinationPosition = CoordUtil.fromPortalCoords(otherPortal, relativePosition, true)
 											.add(otherPortalPosition);
